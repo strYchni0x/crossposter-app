@@ -10,6 +10,7 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.content.ByteArrayContent
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
@@ -18,10 +19,12 @@ import kotlinx.coroutines.sync.withLock
 import org.willnat.crossposter.core.ApiException
 import org.willnat.crossposter.core.BlueskyAccount
 import org.willnat.crossposter.core.CrossposterJson
+import org.willnat.crossposter.core.ImageAttachment
 import org.willnat.crossposter.core.LengthCheck
 import org.willnat.crossposter.core.Network
 import org.willnat.crossposter.core.Post
 import org.willnat.crossposter.core.PostTarget
+import org.willnat.crossposter.core.media.ImageInfo
 import org.willnat.crossposter.core.text.currentTimestampIso
 import org.willnat.crossposter.core.text.graphemeCount
 
@@ -49,23 +52,62 @@ class BlueskyClient(
 
     override suspend fun checkLength(text: String) = LengthCheck(graphemeCount(text), MAX_GRAPHEMES)
 
+    override suspend fun checkImages(images: List<ImageAttachment>): List<String> = buildList {
+        if (images.size > MAX_IMAGES) add("Bluesky erlaubt höchstens $MAX_IMAGES Bilder.")
+        images.forEachIndexed { i, img ->
+            if (img.bytes.size > MAX_IMAGE_BYTES) {
+                add("Bild ${i + 1} ist zu groß für Bluesky (${img.bytes.size / 1000} kB, höchstens ${MAX_IMAGE_BYTES / 1000} kB).")
+            }
+            if (img.mimeType !in SUPPORTED_TYPES) add("Bild ${i + 1}: Format ${img.mimeType} geht bei Bluesky nicht.")
+            if (graphemeCount(img.altText) > MAX_ALT_GRAPHEMES) add("Alt-Text von Bild ${i + 1} ist länger als $MAX_ALT_GRAPHEMES Zeichen.")
+        }
+    }
+
     override suspend fun post(post: Post): String {
+        val embed = if (post.images.isEmpty()) null else ImagesEmbed(post.images.map { img ->
+            val size = img.width?.let { w -> img.height?.let { h -> AspectRatio(w, h) } }
+                ?: ImageInfo.size(img.bytes)?.let { AspectRatio(it.width, it.height) }
+            EmbedImage(alt = img.altText, image = uploadBlob(img), aspectRatio = size)
+        })
         val record = PostRecord(
             text = post.text,
             createdAt = currentTimestampIso(),
             facets = buildFacets(post.text, ::resolveHandle).ifEmpty { null },
             langs = post.language?.let { listOf(it) },
+            embed = embed,
         )
-        var s = currentSession()
-        var resp = createRecord(s, record)
-        if (isExpired(resp)) {
-            sessionLock.withLock { session = null }
-            s = currentSession()
-            resp = createRecord(s, record)
+        val (s, resp) = withSession { s ->
+            http.post("$base/xrpc/com.atproto.repo.createRecord") {
+                bearerAuth(s.accessJwt)
+                contentType(ContentType.Application.Json)
+                setBody(CreateRecordRequest(repo = s.did, collection = "app.bsky.feed.post", record = record))
+            }
         }
         if (!resp.status.isSuccess()) throw apiError(resp, "Beitrag fehlgeschlagen")
         val created = resp.body<CreateRecordResponse>()
         return webUrl(s.handle, created.uri)
+    }
+
+    private suspend fun uploadBlob(img: ImageAttachment) = withSession { s ->
+        http.post("$base/xrpc/com.atproto.repo.uploadBlob") {
+            bearerAuth(s.accessJwt)
+            setBody(ByteArrayContent(img.bytes, ContentType.parse(img.mimeType)))
+        }
+    }.second.let { resp ->
+        if (!resp.status.isSuccess()) throw apiError(resp, "Bild-Upload fehlgeschlagen")
+        resp.body<UploadBlobResponse>().blob
+    }
+
+    /** Fuehrt [request] mit der Sitzung aus; ist sie abgelaufen, einmal neu anmelden und wiederholen. */
+    private suspend fun withSession(request: suspend (BlueskySession) -> HttpResponse): Pair<BlueskySession, HttpResponse> {
+        var s = currentSession()
+        var resp = request(s)
+        if (isExpired(resp)) {
+            sessionLock.withLock { if (session === s) session = null }
+            s = currentSession()
+            resp = request(s)
+        }
+        return s to resp
     }
 
     /** Loest ein Handle zur DID auf; null, wenn es das Handle nicht gibt. */
@@ -73,13 +115,6 @@ class BlueskyClient(
         val resp = http.get("$base/xrpc/com.atproto.identity.resolveHandle") { parameter("handle", handle) }
         return if (resp.status.isSuccess()) resp.body<ResolveHandleResponse>().did else null
     }
-
-    private suspend fun createRecord(s: BlueskySession, record: PostRecord): HttpResponse =
-        http.post("$base/xrpc/com.atproto.repo.createRecord") {
-            bearerAuth(s.accessJwt)
-            contentType(ContentType.Application.Json)
-            setBody(CreateRecordRequest(repo = s.did, collection = "app.bsky.feed.post", record = record))
-        }
 
     private suspend fun isExpired(resp: HttpResponse): Boolean {
         if (resp.status == HttpStatusCode.Unauthorized) return true
@@ -98,6 +133,11 @@ class BlueskyClient(
 
     companion object {
         const val MAX_GRAPHEMES = 300
+        const val MAX_IMAGES = 4
+        /** Grenze aus dem Lexikon app.bsky.embed.images. */
+        const val MAX_IMAGE_BYTES = 1_000_000
+        const val MAX_ALT_GRAPHEMES = 2000
+        val SUPPORTED_TYPES = setOf("image/jpeg", "image/png", "image/webp", "image/gif")
 
         /** at://did/app.bsky.feed.post/rkey -> https://bsky.app/profile/handle/post/rkey */
         fun webUrl(handle: String, atUri: String) =

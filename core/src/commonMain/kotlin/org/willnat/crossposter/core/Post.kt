@@ -5,6 +5,18 @@ data class Post(
     val text: String,
     /** BCP-47-Sprachcode, z. B. "de". */
     val language: String? = null,
+    /** Angehaengte Bilder in Reihenfolge, je mit Alt-Text. */
+    val images: List<ImageAttachment> = emptyList(),
+)
+
+/** Ein fertig vorbereitetes Bild (Metadaten entfernt, Groesse passend). */
+class ImageAttachment(
+    val bytes: ByteArray,
+    val mimeType: String,
+    /** Bildbeschreibung fuer Screenreader. */
+    val altText: String = "",
+    val width: Int? = null,
+    val height: Int? = null,
 )
 
 data class LengthCheck(val count: Int, val limit: Int) {
@@ -25,6 +37,9 @@ interface PostTarget {
 
     /** Zaehlt Zeichen nach den Regeln des Netzwerks. */
     suspend fun checkLength(text: String): LengthCheck
+
+    /** Probleme mit den Bildern nach den Regeln des Netzwerks; leer, wenn alles passt. */
+    suspend fun checkImages(images: List<ImageAttachment>): List<String> = emptyList()
 
     /** Veroeffentlicht den Beitrag und liefert die Web-URL. */
     suspend fun post(post: Post): String

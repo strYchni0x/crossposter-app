@@ -13,16 +13,17 @@ class Crossposter(private val targets: List<PostTarget>) {
     }
 
     suspend fun post(post: Post): List<PostResult> {
-        require(post.text.isNotBlank()) { "Der Beitrag ist leer." }
+        require(post.text.isNotBlank() || post.images.isNotEmpty()) { "Der Beitrag ist leer." }
         return coroutineScope { targets.map { t -> async { postTo(t, post) } }.awaitAll() }
     }
 
     private suspend fun postTo(target: PostTarget, post: Post): PostResult = try {
         val check = target.checkLength(post.text)
-        if (!check.ok) {
-            PostResult.Failure(target.account, "Text zu lang: ${check.count}/${check.limit} Zeichen")
-        } else {
-            PostResult.Success(target.account, target.post(post))
+        val imageProblems = if (post.images.isEmpty()) emptyList() else target.checkImages(post.images)
+        when {
+            !check.ok -> PostResult.Failure(target.account, "Text zu lang: ${check.count}/${check.limit} Zeichen")
+            imageProblems.isNotEmpty() -> PostResult.Failure(target.account, imageProblems.joinToString(" "))
+            else -> PostResult.Success(target.account, target.post(post))
         }
     } catch (e: CancellationException) {
         throw e

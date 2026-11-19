@@ -40,18 +40,24 @@ private val Dark = darkColorScheme(
 )
 
 @Composable
-fun App(manager: AccountManager, initialText: String = "") {
+fun App(
+    manager: AccountManager,
+    initialText: String = "",
+    initialImages: suspend () -> List<PickedImage> = { emptyList() },
+    pickImages: (suspend (max: Int) -> List<PickedImage>)? = null,
+) {
     val state = remember { AppState(manager, initialText) }
     DisposableEffect(state) { onDispose { state.close() } }
-    AppContent(state)
+    LaunchedEffect(state) { state.addImages(initialImages()) }
+    AppContent(state, pickImages)
 }
 
 /** Oberflaeche zu einem fremdverwalteten [state] (der Aufrufer schliesst ihn). */
 @Composable
-fun AppContent(state: AppState) {
+fun AppContent(state: AppState, pickImages: (suspend (max: Int) -> List<PickedImage>)? = null) {
     LaunchedEffect(state) { state.load() }
     // Zaehlen leicht verzoegert, damit nicht jeder Tastendruck rechnet.
-    LaunchedEffect(state.text, state.accounts) {
+    LaunchedEffect(state.text, state.accounts, state.images) {
         delay(120)
         state.updateChecks()
     }
@@ -80,7 +86,7 @@ fun AppContent(state: AppState) {
                     }
                     Box(Modifier.weight(1f).padding(16.dp)) {
                         when (tab) {
-                            0 -> ComposeScreen(state, onManageAccounts = { tab = 1 })
+                            0 -> ComposeScreen(state, pickImages, onManageAccounts = { tab = 1 })
                             else -> AccountsScreen(state)
                         }
                     }

@@ -14,7 +14,7 @@ fun main() {
             title = "Crossposter",
             state = rememberWindowState(width = 560.dp, height = 760.dp),
         ) {
-            App(manager)
+            App(manager, pickImages = { max -> pickImagesDesktop(window, max) })
         }
     }
 }

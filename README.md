@@ -11,7 +11,21 @@ die App spricht direkt mit den APIs, Zugangsdaten bleiben im Systemspeicher des 
 | `app`  | Compose-Multiplatform-Oberfläche für Android, Windows und Linux: Verfassen mit Zähler je Konto, Kontenverwaltung, Android-„Teilen“-Ziel. |
 | `cli`  | Kleines Kommandozeilenwerkzeug auf Basis von `core`. |
 
-Geplant: Bilder mit Alt-Text.
+### Bilder
+
+Bis zu 4 Bilder pro Beitrag, je mit eigenem Alt-Text (Hinweis, solange einer fehlt). Auswahl über den
+Dateidialog (Desktop) bzw. die Foto-Auswahl des Systems (Android, keine Speicherberechtigung); auf Android
+nimmt die App auch Bilder aus dem „Teilen“-Menü an.
+
+Vor dem Upload bereitet die App jedes Bild vor: JPEGs werden immer neu kodiert, das entfernt alle
+EXIF-Daten (auch GPS) und wendet die EXIF-Drehung an. Bilder über 950 kB oder 2048 px werden verkleinert,
+damit sie unter die Bluesky-Grenze von 1 MB passen. Kleine PNG/WebP/GIF bleiben unverändert.
+
+- Bluesky: `com.atproto.repo.uploadBlob`, dann Embed `app.bsky.embed.images` mit `alt` und `aspectRatio`.
+- Mastodon: `POST /api/v2/media` mit `description`, bei 202 warten bis verarbeitet, dann `media_ids`.
+  Bildanzahl, Formate und Alt-Text-Länge kommen aus `/api/v2/instance`.
+
+Die CLI kann noch keine Bilder.
 
 ### Netzwerke
 
@@ -41,6 +55,7 @@ $env:JAVA_HOME="C:\Program Files\Android\Android Studio\jbr"
 .\gradlew.bat :core:jvmTest :app:desktopTest   # Tests; UI-Bilder landen in app/build/screenshots
 .\gradlew.bat :app:run                          # Desktop-App starten
 .\gradlew.bat :app:assembleDebug                # Android-APK
+.\gradlew.bat :app:connectedDebugAndroidTest    # Bildvorbereitung auf angeschlossenem Gerät
 .\gradlew.bat :app:packageMsi                   # Windows-Installer (Linux: packageDeb)
 ```
 

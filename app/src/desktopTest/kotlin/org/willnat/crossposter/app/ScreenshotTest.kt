@@ -30,6 +30,13 @@ class ScreenshotTest {
     private val engine = MockEngine { req ->
         val json = headersOf(HttpHeaders.ContentType, "application/json")
         when (req.url.encodedPath) {
+            "/xrpc/com.atproto.server.createSession" ->
+                respond("""{"did":"did:plc:alice","handle":"alice.bsky.social","accessJwt":"a","refreshJwt":"r"}""", headers = json)
+            "/xrpc/com.atproto.repo.uploadBlob" ->
+                respond("""{"blob":{"${'$'}type":"blob","ref":{"${'$'}link":"b1"},"mimeType":"image/jpeg","size":1}}""", headers = json)
+            "/xrpc/com.atproto.repo.createRecord" ->
+                respond("""{"uri":"at://did:plc:alice/app.bsky.feed.post/3kbild","cid":"c"}""", headers = json)
+            "/api/v2/media" -> respond("""{"id":"m1","url":"https://social.example/m1.jpg"}""", headers = json)
             "/api/v2/instance" -> respond("""{"configuration":{"statuses":{"max_characters":500,"characters_reserved_per_url":23}}}""", headers = json)
             "/api/v1/statuses" -> respond("""{"id":"1","uri":"u","url":"https://social.example/@alice/113"}""", headers = json)
             else -> respond("{}", headers = json)
@@ -72,6 +79,29 @@ class ScreenshotTest {
         val result = state.results.single()
         assertIs<PostResult.Success>(result)
         assertEquals("", state.text)
+    }
+
+    @Test
+    fun composeWithImagesAndAltText() {
+        val manager = AccountManager(InMemoryAccountRepository(), InMemoryCredentialStore())
+        manager.add(BlueskyAccount("alice.bsky.social"), "pw")
+        manager.add(MastodonAccount("https://social.example", "alice"), "tok")
+        val state = AppState(manager, initialText = "Rathausplatz heute früh #Diepholz", http = createHttpClient(engine))
+        runBlocking {
+            state.addImages(listOf(PickedImage(withExifOrientation(testImage(1600, 1200), 6), "foto.jpg"), PickedImage(testImage(800, 600, noise = true))))
+        }
+        assertEquals(2, state.images.size)
+        state.setAltText(state.images[0].id, "Leerer Rathausplatz im Morgennebel, links das alte Rathaus")
+
+        scene(state, "4-bilder-alt-text") {}
+        assertEquals(1200, state.images[0].width) // hochkant gedreht
+
+        scene(state, "5-bilder-gepostet") {
+            state.setAltText(state.images[1].id, "Buntes Pixelrauschen")
+            runBlocking { state.updateChecks(); state.post() }
+        }
+        assertTrue(state.results.all { it is PostResult.Success }, state.results.toString())
+        assertTrue(state.images.isEmpty())
     }
 
     @Test

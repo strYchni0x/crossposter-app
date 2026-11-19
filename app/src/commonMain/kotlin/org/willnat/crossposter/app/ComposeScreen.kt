@@ -1,6 +1,9 @@
 package org.willnat.crossposter.app
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -27,6 +31,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -36,7 +42,11 @@ import org.willnat.crossposter.core.PostResult
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ComposeScreen(state: AppState, onManageAccounts: () -> Unit) {
+fun ComposeScreen(
+    state: AppState,
+    pickImages: (suspend (max: Int) -> List<PickedImage>)?,
+    onManageAccounts: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val uri = LocalUriHandler.current
 
@@ -48,6 +58,30 @@ fun ComposeScreen(state: AppState, onManageAccounts: () -> Unit) {
             placeholder = { Text("Was gibt's Neues?") },
             enabled = !state.posting,
         )
+
+        state.images.forEachIndexed { index, img -> ImageRow(state, img, index) }
+
+        if (pickImages != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(
+                    onClick = { scope.launch { state.addImages(pickImages(state.imageSlots)) } },
+                    enabled = state.imageSlots > 0 && !state.posting && !state.preparingImages,
+                ) { Text("+ Bild (${state.images.size}/${ImagePrep.MAX_IMAGES})") }
+                if (state.preparingImages) {
+                    CircularProgressIndicator(Modifier.size(20.dp))
+                    Text("  Bild wird vorbereitet …", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        val missingAlt = state.images.withIndex().filter { it.value.altText.isBlank() }.map { it.index + 1 }
+        if (missingAlt.isNotEmpty()) {
+            Text(
+                (if (missingAlt.size == 1) "Bild ${missingAlt[0]} hat" else "Bilder ${missingAlt.joinToString()} haben") +
+                    " noch keinen Alt-Text. Eine kurze Beschreibung hilft Menschen mit Screenreader.",
+                color = MaterialTheme.colorScheme.tertiary,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
 
         if (state.accounts.isEmpty()) {
             Text("Noch keine Konten eingerichtet.", style = MaterialTheme.typography.bodyMedium)
@@ -87,6 +121,15 @@ fun ComposeScreen(state: AppState, onManageAccounts: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
+            state.accounts.filter { it.id in state.selected }.forEach { a ->
+                state.imageProblems[a.id]?.takeIf { it.isNotEmpty() }?.let { problems ->
+                    Text(
+                        "${a.displayName}: ${problems.joinToString(" ")}",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -121,6 +164,35 @@ fun ComposeScreen(state: AppState, onManageAccounts: () -> Unit) {
                         is PostResult.Failure -> SelectionContainer { Text(r.message, style = MaterialTheme.typography.bodySmall) }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImageRow(state: AppState, img: DraftImage, index: Int) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        val thumb = Modifier.size(96.dp).clip(RoundedCornerShape(8.dp))
+        if (img.preview != null) {
+            Image(img.preview, contentDescription = img.altText.ifBlank { "Bild ${index + 1}" }, modifier = thumb, contentScale = ContentScale.Crop)
+        } else {
+            Box(thumb.background(MaterialTheme.colorScheme.surfaceVariant))
+        }
+        Column(Modifier.weight(1f)) {
+            OutlinedTextField(
+                value = img.altText,
+                onValueChange = { state.setAltText(img.id, it) },
+                label = { Text("Alt-Text zu Bild ${index + 1}") },
+                placeholder = { Text("Was ist auf dem Bild zu sehen?") },
+                minLines = 2,
+                enabled = !state.posting,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val dims = if (img.width != null && img.height != null) "${img.width}×${img.height} · " else ""
+                Text("$dims${(img.bytes.size + 999) / 1000} kB", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { state.removeImage(img.id) }, enabled = !state.posting) { Text("Entfernen") }
             }
         }
     }

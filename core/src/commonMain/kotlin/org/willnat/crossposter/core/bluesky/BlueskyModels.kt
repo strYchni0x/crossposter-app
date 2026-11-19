@@ -3,6 +3,7 @@ package org.willnat.crossposter.core.bluesky
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonClassDiscriminator
+import kotlinx.serialization.json.JsonElement
 
 @Serializable
 internal data class CreateSessionRequest(val identifier: String, val password: String)
@@ -37,8 +38,25 @@ data class PostRecord(
     val createdAt: String,
     val facets: List<Facet>? = null,
     val langs: List<String>? = null,
+    val embed: ImagesEmbed? = null,
     @SerialName("\$type") val type: String = "app.bsky.feed.post",
 )
+
+@Serializable
+data class ImagesEmbed(
+    val images: List<EmbedImage>,
+    @SerialName("\$type") val type: String = "app.bsky.embed.images",
+)
+
+/** [image] ist das Blob-Objekt aus uploadBlob, unveraendert durchgereicht. */
+@Serializable
+data class EmbedImage(val alt: String, val image: JsonElement, val aspectRatio: AspectRatio? = null)
+
+@Serializable
+data class AspectRatio(val width: Int, val height: Int)
+
+@Serializable
+internal data class UploadBlobResponse(val blob: JsonElement)
 
 @Serializable
 data class Facet(val index: ByteSlice, val features: List<FacetFeature>)

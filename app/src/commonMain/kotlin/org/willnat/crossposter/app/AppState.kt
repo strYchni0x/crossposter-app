@@ -37,13 +37,44 @@ class AppState(
     var text by mutableStateOf(initialText)
     var language by mutableStateOf("de")
     var checks by mutableStateOf(emptyMap<String, LengthCheck>()); private set
+    var images by mutableStateOf(emptyList<DraftImage>()); private set
+    var preparingImages by mutableStateOf(false); private set
+    /** Bildprobleme je Konto-ID (zu gross, zu viele, Alt-Text zu lang ...). */
+    var imageProblems by mutableStateOf(emptyMap<String, List<String>>()); private set
     var posting by mutableStateOf(false); private set
     var results by mutableStateOf(emptyList<PostResult>()); private set
     var message by mutableStateOf<String?>(null)
 
     val canPost: Boolean
-        get() = !posting && text.isNotBlank() && selected.isNotEmpty() &&
-            selected.all { checks[it]?.ok ?: true }
+        get() = !posting && !preparingImages && (text.isNotBlank() || images.isNotEmpty()) && selected.isNotEmpty() &&
+            selected.all { (checks[it]?.ok ?: true) && imageProblems[it].isNullOrEmpty() }
+
+    val imageSlots: Int get() = ImagePrep.MAX_IMAGES - images.size
+
+    /** Bilder vorbereiten (drehen, verkleinern, Metadaten weg) und anhaengen. */
+    suspend fun addImages(picked: List<PickedImage>) {
+        if (picked.isEmpty()) return
+        val take = picked.take(imageSlots.coerceAtLeast(0))
+        if (take.size < picked.size) message = "Höchstens ${ImagePrep.MAX_IMAGES} Bilder pro Beitrag."
+        preparingImages = true
+        try {
+            val prepared = withContext(Dispatchers.Default) {
+                take.map { p -> runCatching { ImagePrep.prepare(p) } }
+            }
+            prepared.mapNotNull { it.exceptionOrNull() }.firstOrNull()?.let { message = it.message }
+            images = (images + prepared.mapNotNull { it.getOrNull() }).take(ImagePrep.MAX_IMAGES)
+        } finally {
+            preparingImages = false
+        }
+    }
+
+    fun removeImage(id: Long) {
+        images = images.filter { it.id != id }
+    }
+
+    fun setAltText(id: Long, alt: String) {
+        images = images.map { if (it.id == id) it.copy(altText = alt) else it }
+    }
 
     suspend fun load() {
         val loaded = withContext(Dispatchers.Default) { manager.accounts() }
@@ -69,6 +100,12 @@ class AppState(
     /** Zeichen fuer alle Konten zaehlen; Mastodon laedt dabei einmalig das Instanz-Limit. */
     suspend fun updateChecks() {
         val current = text
+        val currentImages = images
+        val attachments = currentImages.map { it.toAttachment() }
+        val problems = if (attachments.isEmpty()) emptyMap() else coroutineScope {
+            targets.map { (id, t) -> async { id to runCatching { t.checkImages(attachments) }.getOrDefault(emptyList()) } }.awaitAll()
+        }.toMap()
+        if (currentImages == images) imageProblems = problems
         val result = coroutineScope {
             targets.map { (id, t) ->
                 async { id to runCatching { t.checkLength(current) }.getOrNull() }
@@ -83,9 +120,14 @@ class AppState(
         results = emptyList()
         try {
             val chosen = accounts.filter { it.id in selected }.mapNotNull { targets[it.id] }
-            val r = Crossposter(chosen).post(Post(text.trim(), language = language.trim().ifEmpty { null }))
+            val post = Post(text.trim(), language = language.trim().ifEmpty { null }, images = images.map { it.toAttachment() })
+            val r = Crossposter(chosen).post(post)
             results = r
-            if (r.all { it is PostResult.Success }) text = ""
+            if (r.all { it is PostResult.Success }) {
+                text = ""
+                images = emptyList()
+                imageProblems = emptyMap()
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
