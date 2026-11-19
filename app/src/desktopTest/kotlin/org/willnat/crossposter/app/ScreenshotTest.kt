@@ -1,0 +1,84 @@
+package org.willnat.crossposter.app
+
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.unit.Density
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.headersOf
+import kotlinx.coroutines.runBlocking
+import org.jetbrains.skia.EncodedImageFormat
+import org.willnat.crossposter.core.BlueskyAccount
+import org.willnat.crossposter.core.MastodonAccount
+import org.willnat.crossposter.core.PostResult
+import org.willnat.crossposter.core.createHttpClient
+import org.willnat.crossposter.core.storage.AccountManager
+import org.willnat.crossposter.core.storage.InMemoryAccountRepository
+import org.willnat.crossposter.core.storage.InMemoryCredentialStore
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+/** Rendert die Oberflaeche ohne Fenster nach build/screenshots und prueft den Ablauf mit Mock-Servern. */
+@OptIn(ExperimentalComposeUiApi::class)
+class ScreenshotTest {
+    private val outDir = File("build/screenshots").apply { mkdirs() }
+
+    private val engine = MockEngine { req ->
+        val json = headersOf(HttpHeaders.ContentType, "application/json")
+        when (req.url.encodedPath) {
+            "/api/v2/instance" -> respond("""{"configuration":{"statuses":{"max_characters":500,"characters_reserved_per_url":23}}}""", headers = json)
+            "/api/v1/statuses" -> respond("""{"id":"1","uri":"u","url":"https://social.example/@alice/113"}""", headers = json)
+            else -> respond("{}", headers = json)
+        }
+    }
+
+    private fun scene(state: AppState, name: String, between: () -> Unit = {}) {
+        val scene = ImageComposeScene(width = 560, height = 760, density = Density(1f)) {
+            AppContent(state)
+        }
+        fun frames(ms: Long) {
+            val end = System.currentTimeMillis() + ms
+            while (System.currentTimeMillis() < end) { scene.render(System.nanoTime()); Thread.sleep(30) }
+        }
+        frames(1200)
+        between()
+        frames(800)
+        val png = scene.render(System.nanoTime()).encodeToData(EncodedImageFormat.PNG)!!.bytes
+        File(outDir, "$name.png").writeBytes(png)
+        scene.close()
+    }
+
+    @Test
+    fun composeWithAccountsAndResult() {
+        val manager = AccountManager(InMemoryAccountRepository(), InMemoryCredentialStore())
+        manager.add(BlueskyAccount("alice.bsky.social"), "pw")
+        manager.add(MastodonAccount("https://social.example", "alice"), "tok")
+        val text = "Neue Ratsdokumente aus Diepholz sind online: https://example.org/ratsinfo?q=haushalt #Diepholz " + "x".repeat(260)
+        val state = AppState(manager, initialText = text, http = createHttpClient(engine))
+
+        scene(state, "1-verfassen-zu-lang")
+        assertEquals(false, state.checks.getValue("bluesky:alice.bsky.social").ok)
+        assertTrue(state.checks.getValue("mastodon:alice@social.example").ok)
+        assertEquals(false, state.canPost)
+
+        scene(state, "2-gepostet") {
+            state.toggle("bluesky:alice.bsky.social")
+            runBlocking { state.post() }
+        }
+        val result = state.results.single()
+        assertIs<PostResult.Success>(result)
+        assertEquals("", state.text)
+    }
+
+    @Test
+    fun emptyStartShowsAccounts() {
+        val manager = AccountManager(InMemoryAccountRepository(), InMemoryCredentialStore())
+        val state = AppState(manager, http = createHttpClient(engine))
+        scene(state, "3-konten-leer")
+        assertTrue(state.accounts.isEmpty())
+    }
+}

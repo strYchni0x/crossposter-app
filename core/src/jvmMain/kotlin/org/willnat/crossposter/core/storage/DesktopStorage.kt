@@ -7,13 +7,8 @@ import com.sun.jna.Pointer
 import com.sun.jna.Structure
 import com.sun.jna.WString
 import com.sun.jna.ptr.PointerByReference
-import kotlinx.serialization.builtins.ListSerializer
-import org.willnat.crossposter.core.Account
-import org.willnat.crossposter.core.CrossposterJson
-import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
-import java.nio.file.StandardCopyOption
 import java.util.concurrent.TimeUnit
 
 /** Speicherorte und Systemspeicher fuer Windows und Linux. */
@@ -37,20 +32,6 @@ object DesktopPlatform {
     }
 
     fun accountManager() = AccountManager(FileAccountRepository(configDir().resolve("accounts.json")), credentialStore())
-}
-
-class FileAccountRepository(private val file: Path) : AccountRepository {
-    private val serializer = ListSerializer(Account.serializer())
-
-    override fun load(): List<Account> =
-        if (Files.exists(file)) CrossposterJson.decodeFromString(serializer, Files.readString(file)) else emptyList()
-
-    override fun save(accounts: List<Account>) {
-        Files.createDirectories(file.parent)
-        val tmp = file.resolveSibling(file.fileName.toString() + ".tmp")
-        Files.writeString(tmp, CrossposterJson.encodeToString(serializer, accounts))
-        Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-    }
 }
 
 /** Windows-Anmeldeinformationsverwaltung (generische Anmeldeinformationen) ueber JNA. */

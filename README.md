@@ -7,10 +7,11 @@ die App spricht direkt mit den APIs, Zugangsdaten bleiben im Systemspeicher des 
 
 | Modul  | Inhalt |
 |--------|--------|
-| `core` | Kotlin Multiplatform. API-Logik (Ktor Client, kotlinx.serialization), Zeichenzählung, Bluesky-Facets, Kontenverwaltung. `jvm()` für Windows/Linux, Android-Target folgt mit der UI. |
+| `core` | Kotlin Multiplatform (Desktop-JVM + Android). API-Logik (Ktor Client, kotlinx.serialization), Zeichenzählung, Bluesky-Facets, Kontenverwaltung. |
+| `app`  | Compose-Multiplatform-Oberfläche für Android, Windows und Linux: Verfassen mit Zähler je Konto, Kontenverwaltung, Android-„Teilen“-Ziel. |
 | `cli`  | Kleines Kommandozeilenwerkzeug auf Basis von `core`. |
 
-Geplant: Compose-Multiplatform-UI (Android, Windows, Linux), danach Bilder mit Alt-Text.
+Geplant: Bilder mit Alt-Text.
 
 ### Netzwerke
 
@@ -29,15 +30,18 @@ App-Passwörter und Tokens im Systemspeicher:
 
 - Windows: Anmeldeinformationsverwaltung (generische Anmeldeinformation `Crossposter:<konto-id>`)
 - Linux: Secret Service über `secret-tool` (Paket `libsecret-tools`)
-- Android: Keystore (mit der UI)
+- Android: AES-GCM mit Schlüssel im Android Keystore, Geheimtext in privaten SharedPreferences
 
 ## Bauen und testen
 
-JDK 17+ (getestet mit 21). Unter Windows z. B. mit dem JBR aus Android Studio:
+JDK 17+ (getestet mit 21) und Android-SDK 36 (`local.properties` mit `sdk.dir`). Unter Windows z. B. mit dem JBR aus Android Studio:
 
 ```powershell
 $env:JAVA_HOME="C:\Program Files\Android\Android Studio\jbr"
-.\gradlew.bat :core:jvmTest :cli:installDist
+.\gradlew.bat :core:jvmTest :app:desktopTest   # Tests; UI-Bilder landen in app/build/screenshots
+.\gradlew.bat :app:run                          # Desktop-App starten
+.\gradlew.bat :app:assembleDebug                # Android-APK
+.\gradlew.bat :app:packageMsi                   # Windows-Installer (Linux: packageDeb)
 ```
 
 ## CLI
