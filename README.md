@@ -27,6 +27,13 @@ damit sie unter die Bluesky-Grenze von 1 MB passen. Kleine PNG/WebP/GIF bleiben 
 
 Die CLI kann noch keine Bilder.
 
+### Gruppen
+
+Im Tab „Konten“ lassen sich Gruppen anlegen, z. B. je ein Bluesky- und ein Mastodon-Konto; eine Gruppe kann
+beliebig viele Konten enthalten. Im Tab „Verfassen“ stehen die Gruppen oben: ein Klick wählt alle ihre Konten,
+ein zweiter wieder ab. Sind Gruppen angelegt, startet die App ohne Vorauswahl. Gespeichert in `groups.json`
+neben `accounts.json`.
+
 ### Netzwerke
 
 - **Bluesky**: App-Passwort → `com.atproto.server.createSession` → `com.atproto.repo.createRecord`.
@@ -66,8 +73,10 @@ $c = ".\cli\build\install\crossposter\bin\crossposter.bat"
 & $c add-bluesky name.bsky.social
 & $c add-mastodon mastodon.social
 & $c accounts
+& $c groups
 & $c check "Hallo #Diepholz https://example.com"
 & $c post --lang de "Hallo #Diepholz https://example.com"
+& $c post --group Verein "Nur an die Konten der Gruppe Verein"
 ```
 
 Für Emojis unter Windows den Text lieber per `--file text.txt` (UTF-8) oder Standardeingabe (`-`) übergeben.

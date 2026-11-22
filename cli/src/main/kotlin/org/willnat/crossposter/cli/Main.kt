@@ -21,6 +21,7 @@ private const val USAGE = """crossposter $APP_VERSION - Sofort-Posts an Bluesky 
 
 Befehle:
   accounts                                Konten anzeigen
+  groups                                  Gruppen anzeigen (anlegen in der App)
   add-bluesky <handle> [--pds <url>]      Bluesky-Konto mit App-Passwort hinzufuegen
   add-mastodon <instanz> [--token]        Mastodon-Konto per Browser-Freigabe (oder Token) hinzufuegen
   remove <konto-id>                       Konto und Zugangsschluessel entfernen
@@ -29,6 +30,7 @@ Befehle:
 
 Optionen fuer check/post:
   --to <konto-id>     nur dieses Konto (mehrfach moeglich)
+  --group <name>      alle Konten dieser Gruppe (mehrfach moeglich)
   --lang <code>       Sprache, z. B. de
   --file <pfad>       Text aus UTF-8-Datei lesen
   -                   Text von der Standardeingabe lesen
@@ -63,6 +65,7 @@ class Cli(private val accounts: AccountManager) {
         val rest = args.drop(1)
         return when (cmd) {
             "accounts" -> listAccounts()
+            "groups" -> listGroups()
             "add-bluesky" -> addBluesky(rest)
             "add-mastodon" -> addMastodon(rest)
             "remove" -> remove(rest)
@@ -82,6 +85,13 @@ class Cli(private val accounts: AccountManager) {
         val all = accounts.accounts()
         if (all.isEmpty()) println("Noch keine Konten. Mit add-bluesky oder add-mastodon hinzufuegen.")
         all.forEach { println("${it.id.padEnd(40)} ${it.network.label}") }
+        return 0
+    }
+
+    private fun listGroups(): Int {
+        val groups = accounts.groups()
+        if (groups.isEmpty()) println("Noch keine Gruppen. Gruppen werden in der App unter Konten angelegt.")
+        groups.forEach { g -> println("${g.name.padEnd(24)} ${g.accountIds.joinToString().ifEmpty { "(leer)" }}") }
         return 0
     }
 
@@ -135,7 +145,9 @@ class Cli(private val accounts: AccountManager) {
         }.trim()
         require(text.isNotEmpty()) { "Kein Text angegeben." }
 
-        val ids = opts.values("to").ifEmpty { null }
+        val groupIds = opts.values("group").flatMap { accounts.groupAccountIds(it) }
+        require(opts.values("group").isEmpty() || groupIds.isNotEmpty()) { "Die Gruppe enthaelt keine Konten." }
+        val ids = (opts.values("to") + groupIds).distinct().ifEmpty { null }
         val targets = accounts.targets(http, ids)
         require(targets.isNotEmpty()) { "Keine Konten eingerichtet." }
         val crossposter = Crossposter(targets)

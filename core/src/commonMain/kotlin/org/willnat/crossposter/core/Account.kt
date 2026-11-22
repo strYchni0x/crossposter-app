@@ -43,3 +43,11 @@ data class MastodonAccount(
     override val network: Network get() = Network.MASTODON
     override val displayName: String get() = "@$username@$host"
 }
+
+/** Benannte Zusammenstellung von Konten, z. B. je ein Bluesky- und ein Mastodon-Konto. */
+@Serializable
+data class AccountGroup(
+    val id: String,
+    val name: String,
+    val accountIds: List<String>,
+)

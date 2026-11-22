@@ -1,6 +1,7 @@
 package org.willnat.crossposter.app
 
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import io.ktor.client.engine.mock.MockEngine
@@ -9,6 +10,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.headersOf
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.EncodedImageFormat
+import org.willnat.crossposter.core.AccountGroup
 import org.willnat.crossposter.core.BlueskyAccount
 import org.willnat.crossposter.core.MastodonAccount
 import org.willnat.crossposter.core.PostResult
@@ -43,9 +45,9 @@ class ScreenshotTest {
         }
     }
 
-    private fun scene(state: AppState, name: String, between: () -> Unit = {}) {
+    private fun scene(state: AppState, name: String, content: @Composable () -> Unit = { AppContent(state) }, between: () -> Unit = {}) {
         val scene = ImageComposeScene(width = 560, height = 760, density = Density(1f)) {
-            AppContent(state)
+            content()
         }
         fun frames(ms: Long) {
             val end = System.currentTimeMillis() + ms
@@ -110,5 +112,36 @@ class ScreenshotTest {
         val state = AppState(manager, http = createHttpClient(engine))
         scene(state, "3-konten-leer")
         assertTrue(state.accounts.isEmpty())
+    }
+
+    @Test
+    fun groupsComeFirstAndSelectTheirAccounts() {
+        val manager = AccountManager(InMemoryAccountRepository(), InMemoryCredentialStore())
+        val names = listOf("verein", "privat", "ortsgruppe")
+        names.forEach { n ->
+            manager.add(BlueskyAccount("$n.example.org"), "pw")
+            manager.add(MastodonAccount("https://social.example", n), "tok")
+        }
+        manager.saveGroup(AccountGroup("g1", "Verein", listOf("bluesky:verein.example.org", "mastodon:verein@social.example")))
+        manager.saveGroup(AccountGroup("g2", "Privat", listOf("bluesky:privat.example.org", "mastodon:privat@social.example")))
+        val state = AppState(manager, initialText = "Treffen am Samstag um 10 Uhr", http = createHttpClient(engine))
+
+        scene(state, "6-gruppen-verfassen") {
+            state.toggleGroup(state.groups.first { it.name == "Verein" })
+        }
+        assertEquals(setOf("bluesky:verein.example.org", "mastodon:verein@social.example"), state.selected)
+        assertTrue(state.canPost)
+
+        // Zweite Gruppe dazu, dann die erste wieder abwaehlen.
+        state.toggleGroup(state.groups.first { it.name == "Privat" })
+        assertEquals(4, state.selected.size)
+        state.toggleGroup(state.groups.first { it.name == "Verein" })
+        assertEquals(setOf("bluesky:privat.example.org", "mastodon:privat@social.example"), state.selected)
+
+        scene(state, "7-gruppen-konten", content = { AccountsScreen(state) })
+        runBlocking { state.saveGroup(null, "Ortsgruppe", listOf("bluesky:ortsgruppe.example.org", "mastodon:ortsgruppe@social.example")) }
+        assertEquals(listOf("Verein", "Privat", "Ortsgruppe"), state.groups.map { it.name })
+        runBlocking { state.remove(state.accounts.first { it.id == "mastodon:ortsgruppe@social.example" }) }
+        assertEquals(listOf("bluesky:ortsgruppe.example.org"), state.groups.last().accountIds)
     }
 }

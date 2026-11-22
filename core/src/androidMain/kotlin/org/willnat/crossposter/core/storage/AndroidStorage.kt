@@ -64,5 +64,6 @@ object AndroidPlatform {
     fun accountManager(context: Context) = AccountManager(
         FileAccountRepository(context.filesDir.toPath().resolve("accounts.json")),
         AndroidCredentialStore(context),
+        FileGroupRepository(context.filesDir.toPath().resolve("groups.json")),
     )
 }

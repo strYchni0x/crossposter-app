@@ -87,7 +87,32 @@ fun ComposeScreen(
             Text("Noch keine Konten eingerichtet.", style = MaterialTheme.typography.bodyMedium)
             TextButton(onClick = onManageAccounts) { Text("Konto hinzufügen") }
         } else {
-            Text("Posten an", style = MaterialTheme.typography.labelLarge)
+            if (state.groups.isNotEmpty()) {
+                Text("Gruppen", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    state.groups.forEach { group ->
+                        val members = state.accounts.filter { it.id in group.accountIds }
+                        val over = members.any { state.checks[it.id]?.ok == false }
+                        FilterChip(
+                            selected = state.isGroupSelected(group),
+                            onClick = { state.toggleGroup(group) },
+                            enabled = !state.posting && members.isNotEmpty(),
+                            label = {
+                                Column(Modifier.padding(vertical = 4.dp)) {
+                                    Text(group.name, style = MaterialTheme.typography.labelLarge)
+                                    Text(
+                                        text = if (members.isEmpty()) "keine Konten" else members.joinToString(" + ") { it.network.label },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = if (over) FontWeight.Bold else null,
+                                    )
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+            Text(if (state.groups.isEmpty()) "Posten an" else "Einzelne Konten", style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 state.accounts.forEach { account ->
                     val check = state.checks[account.id]

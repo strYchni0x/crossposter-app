@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.willnat.crossposter.core.Account
+import org.willnat.crossposter.core.AccountGroup
 import org.willnat.crossposter.core.BlueskyAccount
 import org.willnat.crossposter.core.mastodon.AppRegistration
 
@@ -44,6 +45,9 @@ fun AccountsScreen(state: AppState) {
     val scope = rememberCoroutineScope()
     var dialog by remember { mutableStateOf(Dialog.NONE) }
     var toRemove by remember { mutableStateOf<Account?>(null) }
+    // Gruppe im Dialog: null = kein Dialog, id == "" = neue Gruppe.
+    var editGroup by remember { mutableStateOf<AccountGroup?>(null) }
+    var groupToRemove by remember { mutableStateOf<AccountGroup?>(null) }
 
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -67,6 +71,45 @@ fun AccountsScreen(state: AppState) {
                 }
             }
         }
+
+        if (state.accounts.isNotEmpty()) {
+            Text("Gruppen", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+            Text(
+                "Gruppen fassen Konten zusammen, z. B. je ein Bluesky- und ein Mastodon-Konto. Im Verfassen-Tab stehen sie oben und wählen alle ihre Konten auf einmal.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            state.groups.forEach { group ->
+                val members = state.accounts.filter { it.id in group.accountIds }
+                Card(Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(group.name, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                members.joinToString(", ") { it.displayName }.ifEmpty { "keine Konten" },
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        TextButton(onClick = { editGroup = group }) { Text("Bearbeiten") }
+                        TextButton(onClick = { groupToRemove = group }) { Text("Löschen") }
+                    }
+                }
+            }
+            OutlinedButton(onClick = { editGroup = AccountGroup("", "", emptyList()) }) { Text("+ Gruppe") }
+        }
+    }
+
+    editGroup?.let { group -> GroupDialog(state, group, onDone = { editGroup = null }) }
+
+    groupToRemove?.let { group ->
+        AlertDialog(
+            onDismissRequest = { groupToRemove = null },
+            title = { Text("Gruppe löschen?") },
+            text = { Text("Die Gruppe „${group.name}“ wird gelöscht. Die Konten bleiben erhalten.") },
+            confirmButton = {
+                TextButton(onClick = { scope.launch { state.removeGroup(group) }; groupToRemove = null }) { Text("Löschen") }
+            },
+            dismissButton = { TextButton(onClick = { groupToRemove = null }) { Text("Abbrechen") } },
+        )
     }
 
     when (dialog) {
@@ -222,6 +265,51 @@ private fun MastodonDialog(state: AppState, onDone: () -> Unit) {
                     }
                 }
             }) { if (action.busy) CircularProgressIndicator(Modifier.padding(2.dp)) else Text(label) }
+        },
+        dismissButton = { TextButton(onClick = onDone, enabled = !action.busy) { Text("Abbrechen") } },
+    )
+}
+
+@Composable
+private fun GroupDialog(state: AppState, group: AccountGroup, onDone: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val action = remember { DialogAction() }
+    var name by remember { mutableStateOf(group.name) }
+    var members by remember { mutableStateOf(group.accountIds.toSet()) }
+
+    AlertDialog(
+        onDismissRequest = { if (!action.busy) onDone() },
+        title = { Text(if (group.id.isEmpty()) "Neue Gruppe" else "Gruppe bearbeiten") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Name, z. B. Verein") }, singleLine = true)
+                Text("Konten", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+                state.accounts.forEach { account ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = account.id in members,
+                            onCheckedChange = { on -> members = if (on) members + account.id else members - account.id },
+                        )
+                        Column {
+                            Text(account.displayName, style = MaterialTheme.typography.bodyMedium)
+                            Text(account.network.label, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                action.error?.let { ErrorText(it) }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !action.busy && name.isNotBlank() && members.isNotEmpty(),
+                onClick = {
+                    scope.launch {
+                        // Reihenfolge wie in der Kontenliste.
+                        val ids = state.accounts.map { it.id }.filter { it in members }
+                        action.run(onDone) { state.saveGroup(group.id.ifEmpty { null }, name, ids) }
+                    }
+                },
+            ) { Text("Speichern") }
         },
         dismissButton = { TextButton(onClick = onDone, enabled = !action.busy) { Text("Abbrechen") } },
     )

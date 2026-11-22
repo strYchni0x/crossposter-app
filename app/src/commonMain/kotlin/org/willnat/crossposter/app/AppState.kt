@@ -11,6 +11,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.willnat.crossposter.core.Account
+import org.willnat.crossposter.core.AccountGroup
 import org.willnat.crossposter.core.BlueskyAccount
 import org.willnat.crossposter.core.Crossposter
 import org.willnat.crossposter.core.LengthCheck
@@ -23,6 +24,7 @@ import org.willnat.crossposter.core.createHttpClient
 import org.willnat.crossposter.core.mastodon.AppRegistration
 import org.willnat.crossposter.core.mastodon.MastodonAuth
 import org.willnat.crossposter.core.storage.AccountManager
+import kotlin.random.Random
 
 /** Gesamter UI-Zustand. Clients bleiben pro Konto erhalten (Bluesky-Sitzung, Mastodon-Limit). */
 class AppState(
@@ -33,6 +35,8 @@ class AppState(
     private var targets: Map<String, PostTarget> = emptyMap()
 
     var accounts by mutableStateOf(emptyList<Account>()); private set
+    var groups by mutableStateOf(emptyList<AccountGroup>()); private set
+    private var loadedOnce = false
     var selected by mutableStateOf(emptySet<String>()); private set
     var text by mutableStateOf(initialText)
     var language by mutableStateOf("de")
@@ -78,6 +82,7 @@ class AppState(
 
     suspend fun load() {
         val loaded = withContext(Dispatchers.Default) { manager.accounts() }
+        groups = withContext(Dispatchers.Default) { manager.groups() }
         val newTargets = withContext(Dispatchers.Default) {
             loaded.mapNotNull { a ->
                 targets[a.id]?.let { a.id to it }
@@ -89,8 +94,36 @@ class AppState(
         if (missing.isNotEmpty()) message = "Kein Zugangsschlüssel für ${missing.joinToString { it.displayName }}. Bitte Konto neu hinzufügen."
         val before = accounts.map { it.id }.toSet()
         accounts = loaded
-        // Neue Konten sind vorausgewaehlt, entfernte fallen raus.
-        selected = (selected + loaded.map { it.id }.filter { it !in before }).filter { it in newTargets }.toSet()
+        // Beim Start: mit Gruppen ist nichts gewaehlt (man waehlt eine Gruppe), sonst alles.
+        // Spaeter neu hinzugefuegte Konten sind vorausgewaehlt, entfernte fallen raus.
+        val fresh = if (!loadedOnce && groups.isNotEmpty()) emptyList() else loaded.map { it.id }.filter { it !in before }
+        loadedOnce = true
+        selected = (selected + fresh).filter { it in newTargets }.toSet()
+    }
+
+    /** Gruppe gilt als gewaehlt, wenn alle ihre Konten gewaehlt sind. */
+    fun isGroupSelected(group: AccountGroup) = group.accountIds.isNotEmpty() && selected.containsAll(group.accountIds)
+
+    /** Waehlt alle Konten der Gruppe; ist sie schon gewaehlt, fallen ihre Konten wieder raus (ausser sie stecken in einer anderen gewaehlten Gruppe). */
+    fun toggleGroup(group: AccountGroup) {
+        val usable = group.accountIds.filter { it in targets }
+        selected = if (isGroupSelected(group)) {
+            val keep = groups.filter { it.id != group.id && isGroupSelected(it) }.flatMap { it.accountIds }.toSet()
+            selected - (usable.toSet() - keep)
+        } else {
+            selected + usable
+        }
+    }
+
+    suspend fun saveGroup(id: String?, name: String, accountIds: List<String>) {
+        val group = AccountGroup(id ?: "g" + Random.nextLong(Long.MAX_VALUE).toString(36), name, accountIds)
+        withContext(Dispatchers.Default) { manager.saveGroup(group) }
+        groups = withContext(Dispatchers.Default) { manager.groups() }
+    }
+
+    suspend fun removeGroup(group: AccountGroup) {
+        withContext(Dispatchers.Default) { manager.removeGroup(group.id) }
+        groups = withContext(Dispatchers.Default) { manager.groups() }
     }
 
     fun toggle(id: String) {

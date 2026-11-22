@@ -31,7 +31,11 @@ object DesktopPlatform {
         else -> error("Kein Systemspeicher fuer ${System.getProperty("os.name")} umgesetzt.")
     }
 
-    fun accountManager() = AccountManager(FileAccountRepository(configDir().resolve("accounts.json")), credentialStore())
+    fun accountManager() = AccountManager(
+        FileAccountRepository(configDir().resolve("accounts.json")),
+        credentialStore(),
+        FileGroupRepository(configDir().resolve("groups.json")),
+    )
 }
 
 /** Windows-Anmeldeinformationsverwaltung (generische Anmeldeinformationen) ueber JNA. */
