@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
@@ -78,7 +79,7 @@ fun ComposeScreen(
             Text(
                 (if (missingAlt.size == 1) "Bild ${missingAlt[0]} hat" else "Bilder ${missingAlt.joinToString()} haben") +
                     " noch keinen Alt-Text. Eine kurze Beschreibung hilft Menschen mit Screenreader.",
-                color = MaterialTheme.colorScheme.tertiary,
+                color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -103,7 +104,7 @@ fun ComposeScreen(
                                     Text(
                                         text = if (members.isEmpty()) "keine Konten" else members.joinToString(" + ") { it.network.label },
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = if (over) MaterialTheme.colorScheme.error else Color.Unspecified,
                                         fontWeight = if (over) FontWeight.Bold else null,
                                     )
                                 }
@@ -127,7 +128,7 @@ fun ComposeScreen(
                                 Text(
                                     text = account.network.label + (check?.let { " · ${it.count}/${it.limit}" } ?: ""),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (over) MaterialTheme.colorScheme.error else Color.Unspecified,
                                     fontWeight = if (over) FontWeight.Bold else null,
                                 )
                             }

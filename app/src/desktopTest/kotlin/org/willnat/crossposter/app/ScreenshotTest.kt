@@ -138,7 +138,12 @@ class ScreenshotTest {
         state.toggleGroup(state.groups.first { it.name == "Verein" })
         assertEquals(setOf("bluesky:privat.example.org", "mastodon:privat@social.example"), state.selected)
 
-        scene(state, "7-gruppen-konten", content = { AccountsScreen(state) })
+        scene(state, "7-gruppen-konten", content = { AppContent(state, initialTab = AppTab.ACCOUNTS, dark = true) })
+        for (dark in listOf(true, false)) {
+            val mode = if (dark) "dunkel" else "hell"
+            scene(state, "11-farben-verfassen-$mode", content = { AppContent(state, dark = dark) })
+            scene(state, "12-farben-konten-$mode", content = { AppContent(state, initialTab = AppTab.ACCOUNTS, dark = dark) })
+        }
         runBlocking { state.saveGroup(null, "Ortsgruppe", listOf("bluesky:ortsgruppe.example.org", "mastodon:ortsgruppe@social.example")) }
         assertEquals(listOf("Verein", "Privat", "Ortsgruppe"), state.groups.map { it.name })
         runBlocking { state.remove(state.accounts.first { it.id == "mastodon:ortsgruppe@social.example" }) }
@@ -167,6 +172,7 @@ class ScreenshotTest {
         }
         assertEquals(listOf("Rathausplatz heute früh #Diepholz", "Nur fuer Mastodon"), state.archive.map { it.text })
 
+        scene(state, "13-farben-archiv-hell", content = { AppContent(state, initialTab = AppTab.ARCHIVE, dark = false) })
         scene(state, "8-archiv", width = 360, content = { AppContent(state, initialTab = AppTab.ARCHIVE) })
         scene(state, "9-optionen", width = 411, content = { AppContent(state, initialTab = AppTab.OPTIONS) })
 

@@ -14,8 +14,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -26,21 +24,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.willnat.crossposter.core.storage.AccountManager
 import org.willnat.crossposter.core.storage.PostArchive
 import org.willnat.crossposter.core.storage.SettingsRepository
-
-private val Light = lightColorScheme(
-    primary = Color(0xFF1D5FA8),
-    secondary = Color(0xFF5B4BB7),
-)
-private val Dark = darkColorScheme(
-    primary = Color(0xFF9CC4FF),
-    secondary = Color(0xFFC6B9FF),
-)
 
 enum class AppTab { COMPOSE, ARCHIVE, ACCOUNTS, OPTIONS }
 
@@ -65,6 +53,7 @@ fun AppContent(
     state: AppState,
     pickImages: (suspend (max: Int) -> List<PickedImage>)? = null,
     initialTab: AppTab = AppTab.COMPOSE,
+    dark: Boolean = isSystemInDarkTheme(),
 ) {
     LaunchedEffect(state) { state.load() }
     LaunchedEffect(state) { state.loadArchive() }
@@ -84,7 +73,7 @@ fun AppContent(
         }
     }
 
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light) {
+    CrossposterTheme(dark) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             var tab by remember { mutableStateOf(initialTab) }
             LaunchedEffect(Unit) {
@@ -102,7 +91,12 @@ fun AppContent(
                                 AppTab.ACCOUNTS -> "Konten (${state.accounts.size})"
                                 AppTab.OPTIONS -> "Optionen"
                             }
-                            Tab(selected = tab == t, onClick = { tab = t }, text = { Text(label, maxLines = 1) })
+                            Tab(
+                                selected = tab == t,
+                                onClick = { tab = t },
+                                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                text = { Text(label, maxLines = 1) },
+                            )
                         }
                     }
                     Box(Modifier.weight(1f).padding(16.dp)) {
