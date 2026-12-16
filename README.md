@@ -1,5 +1,7 @@
 # Crossposter
 
+<img src="design/icon-512.png" alt="App-Icon: grüne Sprechblase mit Verzweigung auf dunklem Grund" width="96">
+
 Sofort-Posts an mehrere Bluesky- und Mastodon-Konten gleichzeitig. Kein Server, keine Planung:
 die App spricht direkt mit den APIs, Zugangsdaten bleiben im Systemspeicher des Geräts.
 
@@ -73,6 +75,8 @@ $env:JAVA_HOME="C:\Program Files\Android\Android Studio\jbr"
 .\gradlew.bat :app:connectedDebugAndroidTest    # Bildvorbereitung auf angeschlossenem Gerät
 .\gradlew.bat :app:packageMsi                   # Windows-Installer (Linux: packageDeb)
 ```
+
+Alle Icons entstehen aus `design/make_icons.py` (Pillow nötig).
 
 ## CLI
 

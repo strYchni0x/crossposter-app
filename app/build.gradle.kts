@@ -80,7 +80,9 @@ compose.desktop {
             packageVersion = "1.0.0"
             description = "Sofort-Posts an Bluesky und Mastodon"
             licenseFile.set(rootProject.file("LICENSE"))
+            linux { iconFile.set(project.file("icons/icon.png")) }
             windows {
+                iconFile.set(project.file("icons/icon.ico"))
                 menu = true
                 perUserInstall = true
                 upgradeUuid = "6f1d1f0e-8a52-4c39-9a57-2f3b7c1d9e41"
