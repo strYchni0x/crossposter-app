@@ -4,7 +4,7 @@ Motiv: Sprechblase mit Verzweigung (ein Beitrag, mehrere Ziele). Farben wie Full
 """
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 GREEN = (93, 239, 136)
@@ -70,8 +70,34 @@ save(full(256), "app/src/desktopMain/resources/icon.png")
 save(full(512), "app/icons/icon.png")
 sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]
 save(full(256), "app/icons/icon.ico", sizes=[(s, s) for s in sizes], append_images=[full(s) for s in sizes[:-1]])
-# Adaptives Android-Icon: 108 dp bei xxxhdpi, Motiv mit Luft innerhalb der Sicherheitszone (Radius 33 dp).
-save(foreground(432, 0.67), "app/src/androidMain/res/drawable-xxxhdpi/ic_launcher_foreground.png")
+# Adaptives Android-Icon: 108 dp je Dichte, Motiv mit Luft innerhalb der Sicherheitszone (Radius 33 dp).
+for density, px in {"mdpi": 108, "hdpi": 162, "xhdpi": 216, "xxhdpi": 324, "xxxhdpi": 432}.items():
+    save(foreground(px, 0.67), f"app/src/androidMain/res/drawable-{density}/ic_launcher_foreground.png")
+
+# Play Store: volles Quadrat ohne runde Ecken und ohne Transparenz, die Ecken rundet Google selbst.
+play = Image.new("RGBA", (N, N), DARK + (255,))
+play.alpha_composite(foreground(N, 1.0))
+save(play, "design/playstore/icon-512.png", optimize=True)
+
+
+def feature_graphic() -> Image.Image:
+    """Vorstellungsgrafik 1024x500 (24 Bit, ohne Alpha)."""
+    w, h, k = 1024, 500, 2
+    img = Image.new("RGBA", (w * k, h * k), DARK + (255,))
+    img.alpha_composite(foreground(400 * k, 1.0), (40 * k, 50 * k))
+    d = ImageDraw.Draw(img)
+    d.text((430 * k, 252 * k), "Crossposter", font=ImageFont.truetype(str(FONT_BOLD), 74 * k), fill=(239, 242, 245), anchor="ls")
+    d.text((433 * k, 306 * k), "Einmal schreiben, mehrfach posten.", font=ImageFont.truetype(str(FONT), 24 * k), fill=GREEN, anchor="ls")
+    return img.convert("RGB").resize((w, h), Image.LANCZOS)
+
+
+# JetBrains Mono wie bei FullTXT; liegt Android Studio bei.
+FONTS = Path(r"C:\Program Files\Android\Android Studio\jbr\lib\fonts")
+FONT, FONT_BOLD = FONTS / "JetBrainsMono-Regular.ttf", FONTS / "JetBrainsMono-Bold.ttf"
+if FONT_BOLD.exists():
+    save(feature_graphic(), "design/playstore/feature-graphic-1024x500.png", optimize=True)
+else:
+    print("JetBrains Mono nicht gefunden, Vorstellungsgrafik ausgelassen.")
 
 (ROOT / "design/icon.svg").write_text(f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
