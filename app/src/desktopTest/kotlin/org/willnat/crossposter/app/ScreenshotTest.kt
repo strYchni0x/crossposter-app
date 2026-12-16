@@ -45,8 +45,8 @@ class ScreenshotTest {
         }
     }
 
-    private fun scene(state: AppState, name: String, content: @Composable () -> Unit = { AppContent(state) }, between: () -> Unit = {}) {
-        val scene = ImageComposeScene(width = 560, height = 760, density = Density(1f)) {
+    private fun scene(state: AppState, name: String, width: Int = 560, content: @Composable () -> Unit = { AppContent(state) }, between: () -> Unit = {}) {
+        val scene = ImageComposeScene(width = width, height = 760, density = Density(1f)) {
             content()
         }
         fun frames(ms: Long) {
@@ -143,5 +143,49 @@ class ScreenshotTest {
         assertEquals(listOf("Verein", "Privat", "Ortsgruppe"), state.groups.map { it.name })
         runBlocking { state.remove(state.accounts.first { it.id == "mastodon:ortsgruppe@social.example" }) }
         assertEquals(listOf("bluesky:ortsgruppe.example.org"), state.groups.last().accountIds)
+    }
+
+    @Test
+    fun archiveKeepsPostsAndReopensThemAsDraft() {
+        val manager = AccountManager(InMemoryAccountRepository(), InMemoryCredentialStore())
+        manager.add(BlueskyAccount("alice.bsky.social"), "pw")
+        manager.add(MastodonAccount("https://social.example", "alice"), "tok")
+        val state = AppState(manager, http = createHttpClient(engine))
+        runBlocking {
+            state.load()
+            state.loadArchive()
+            state.text = "Nur fuer Mastodon"
+            state.toggle("bluesky:alice.bsky.social")
+            state.post()
+            state.toggle("bluesky:alice.bsky.social")
+            state.toggle("mastodon:alice@social.example")
+            state.text = "Rathausplatz heute früh #Diepholz"
+            state.language = "nds"
+            state.addImages(listOf(PickedImage(testImage(800, 600), "foto.jpg")))
+            state.setAltText(state.images[0].id, "Leerer Platz")
+            state.post()
+        }
+        assertEquals(listOf("Rathausplatz heute früh #Diepholz", "Nur fuer Mastodon"), state.archive.map { it.text })
+
+        scene(state, "8-archiv", width = 360, content = { AppContent(state, initialTab = AppTab.ARCHIVE) })
+        scene(state, "9-optionen", width = 411, content = { AppContent(state, initialTab = AppTab.OPTIONS) })
+
+        // Uebernehmen fuellt den Entwurf, postet aber nicht.
+        state.text = ""
+        state.language = "de"
+        runBlocking { assertTrue(state.reuse(state.archive[0])) }
+        assertEquals("Rathausplatz heute früh #Diepholz", state.text)
+        assertEquals("nds", state.language)
+        assertEquals("Leerer Platz", state.images.single().altText)
+        assertEquals(setOf("bluesky:alice.bsky.social"), state.selected)
+        assertTrue(state.results.isEmpty())
+        assertEquals(2, state.archive.size)
+        scene(state, "10-aus-archiv", width = 411)
+
+        runBlocking { state.setArchiveSize(1) }
+        assertEquals(listOf("Rathausplatz heute früh #Diepholz"), state.archive.map { it.text })
+        runBlocking { state.setArchiveSize(0); state.post() }
+        assertTrue(state.results.single() is PostResult.Success)
+        assertTrue(state.archive.isEmpty())
     }
 }

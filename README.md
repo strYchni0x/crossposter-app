@@ -34,6 +34,14 @@ beliebig viele Konten enthalten. Im Tab „Verfassen“ stehen die Gruppen oben:
 ein zweiter wieder ab. Sind Gruppen angelegt, startet die App ohne Vorauswahl. Gespeichert in `groups.json`
 neben `accounts.json`.
 
+### Archiv
+
+Der Tab „Archiv“ zeigt die zuletzt geposteten Beiträge mit Links und Fehlern je Konto. „Neu bearbeiten“ übernimmt
+Text, Sprache, Bilder samt Alt-Text und Konten als Entwurf in „Verfassen“; gepostet wird erst von dort. Abgelegt
+wird jeder Beitrag, der bei mindestens einem Konto angekommen ist. Wie viele bleiben, steht unter „Optionen“
+(Voreinstellung 50, höchstens 500, 0 schaltet ab). Gespeichert unverschlüsselt und nur auf dem Gerät, im Ordner
+`archive` neben `accounts.json`. Posts über die CLI landen nicht im Archiv.
+
 ### Netzwerke
 
 - **Bluesky**: App-Passwort → `com.atproto.server.createSession` → `com.atproto.repo.createRecord`.

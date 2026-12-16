@@ -36,6 +36,10 @@ object DesktopPlatform {
         credentialStore(),
         FileGroupRepository(configDir().resolve("groups.json")),
     )
+
+    fun postArchive(): PostArchive = FilePostArchive(configDir().resolve("archive"))
+
+    fun settings(): SettingsRepository = FileSettingsRepository(configDir().resolve("settings.json"))
 }
 
 /** Windows-Anmeldeinformationsverwaltung (generische Anmeldeinformationen) ueber JNA. */

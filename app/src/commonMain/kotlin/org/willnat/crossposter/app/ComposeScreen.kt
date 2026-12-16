@@ -28,7 +28,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +36,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.willnat.crossposter.core.PostResult
 
@@ -44,10 +44,10 @@ import org.willnat.crossposter.core.PostResult
 @Composable
 fun ComposeScreen(
     state: AppState,
+    scope: CoroutineScope,
     pickImages: (suspend (max: Int) -> List<PickedImage>)?,
     onManageAccounts: () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
     val uri = LocalUriHandler.current
 
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {

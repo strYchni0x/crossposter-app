@@ -24,6 +24,12 @@ import org.willnat.crossposter.core.createHttpClient
 import org.willnat.crossposter.core.mastodon.AppRegistration
 import org.willnat.crossposter.core.mastodon.MastodonAuth
 import org.willnat.crossposter.core.storage.AccountManager
+import org.willnat.crossposter.core.storage.AppSettings
+import org.willnat.crossposter.core.storage.ArchivedPost
+import org.willnat.crossposter.core.storage.InMemoryPostArchive
+import org.willnat.crossposter.core.storage.InMemorySettingsRepository
+import org.willnat.crossposter.core.storage.PostArchive
+import org.willnat.crossposter.core.storage.SettingsRepository
 import kotlin.random.Random
 
 /** Gesamter UI-Zustand. Clients bleiben pro Konto erhalten (Bluesky-Sitzung, Mastodon-Limit). */
@@ -31,6 +37,8 @@ class AppState(
     private val manager: AccountManager,
     initialText: String = "",
     private val http: HttpClient = createHttpClient(),
+    private val postArchive: PostArchive = InMemoryPostArchive(),
+    private val settingsRepository: SettingsRepository = InMemorySettingsRepository(),
 ) {
     private var targets: Map<String, PostTarget> = emptyMap()
 
@@ -48,6 +56,11 @@ class AppState(
     var posting by mutableStateOf(false); private set
     var results by mutableStateOf(emptyList<PostResult>()); private set
     var message by mutableStateOf<String?>(null)
+    var settings by mutableStateOf(AppSettings()); private set
+    /** Zuletzt gepostete Beitraege, neueste zuerst. */
+    var archive by mutableStateOf(emptyList<ArchivedPost>()); private set
+
+    val hasDraft: Boolean get() = text.isNotBlank() || images.isNotEmpty()
 
     val canPost: Boolean
         get() = !posting && !preparingImages && (text.isNotBlank() || images.isNotEmpty()) && selected.isNotEmpty() &&
@@ -78,6 +91,60 @@ class AppState(
 
     fun setAltText(id: Long, alt: String) {
         images = images.map { if (it.id == id) it.copy(altText = alt) else it }
+    }
+
+    suspend fun loadArchive() {
+        settings = withContext(Dispatchers.Default) { settingsRepository.load() }
+        changeArchive("Archiv lässt sich nicht lesen") {}
+    }
+
+    suspend fun setArchiveSize(size: Int) = changeArchive("Einstellung nicht gespeichert") {
+        val changed = settings.copy(archiveSize = size.coerceIn(0, AppSettings.MAX_ARCHIVE_SIZE))
+        settingsRepository.save(changed)
+        settings = changed
+        postArchive.trim(changed.archiveSize)
+    }
+
+    suspend fun deleteArchived(post: ArchivedPost) = changeArchive("Löschen fehlgeschlagen") { postArchive.remove(post.id) }
+
+    suspend fun clearArchive() = changeArchive("Löschen fehlgeschlagen") { postArchive.trim(0) }
+
+    /** Fuehrt [change] aus und laedt die Liste neu; Fehler landen als Meldung bei der Nutzerin oder dem Nutzer. */
+    private suspend fun changeArchive(errorPrefix: String, change: () -> Unit) {
+        try {
+            archive = withContext(Dispatchers.Default) { change(); postArchive.load() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            message = "$errorPrefix: ${e.message ?: e}"
+        }
+    }
+
+    /**
+     * Uebernimmt einen Beitrag aus dem Archiv als Entwurf (Text, Sprache, Bilder, Konten). Postet nicht.
+     * Liefert false, wenn gerade gepostet wird oder Bilder vorbereitet werden.
+     */
+    suspend fun reuse(post: ArchivedPost): Boolean {
+        if (posting || preparingImages) return false
+        preparingImages = true
+        try {
+            val restored = withContext(Dispatchers.Default) { postArchive.images(post).map { ImagePrep.restore(it) } }
+            text = post.text
+            language = post.language.orEmpty()
+            images = restored
+            results = emptyList()
+            val wanted = post.results.map { it.accountId }.toSet()
+            selected = wanted.filter { it in targets }.toSet()
+            val notes = buildList {
+                if (restored.size < post.images.size) add("Nicht alle Bilder sind noch vorhanden.")
+                val gone = post.results.filter { it.accountId !in targets }
+                if (gone.isNotEmpty()) add("Nicht mehr eingerichtet: ${gone.joinToString { it.displayName }}.")
+            }
+            if (notes.isNotEmpty()) message = notes.joinToString(" ")
+            return true
+        } finally {
+            preparingImages = false
+        }
     }
 
     suspend fun load() {
@@ -160,6 +227,10 @@ class AppState(
                 text = ""
                 images = emptyList()
                 imageProblems = emptyMap()
+            }
+            // Nur ablegen, was mindestens einmal veroeffentlicht wurde; sonst steht der Entwurf ja noch da.
+            if (r.any { it is PostResult.Success }) {
+                changeArchive("Gepostet, aber nicht archiviert") { postArchive.add(post, r, settings.archiveSize) }
             }
         } catch (e: CancellationException) {
             throw e

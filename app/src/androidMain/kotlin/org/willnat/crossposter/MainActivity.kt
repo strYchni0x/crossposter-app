@@ -35,9 +35,13 @@ class MainActivity : ComponentActivity() {
         val sharedText = intent?.takeIf { it.action == Intent.ACTION_SEND }?.getStringExtra(Intent.EXTRA_TEXT)
         val sharedImages = if (savedInstanceState == null) sharedImageUris(intent) else emptyList()
         val manager = AndroidPlatform.accountManager(applicationContext)
+        val archive = AndroidPlatform.postArchive(applicationContext)
+        val settings = AndroidPlatform.settings(applicationContext)
         setContent {
             App(
                 manager,
+                archive,
+                settings,
                 initialText = sharedText.orEmpty(),
                 initialImages = { readImages(sharedImages) },
                 pickImages = ::pickImages,

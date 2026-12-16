@@ -9,6 +9,13 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 
+internal fun writeAtomically(file: Path, text: String) {
+    Files.createDirectories(file.parent)
+    val tmp = file.resolveSibling(file.fileName.toString() + ".tmp")
+    Files.write(tmp, text.encodeToByteArray())
+    Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+}
+
 /** JSON-Liste in einer Datei, atomar geschrieben. */
 internal class JsonListFile<T>(private val file: Path, item: KSerializer<T>) {
     private val serializer = ListSerializer(item)
@@ -16,12 +23,7 @@ internal class JsonListFile<T>(private val file: Path, item: KSerializer<T>) {
     fun load(): List<T> =
         if (Files.exists(file)) CrossposterJson.decodeFromString(serializer, Files.readAllBytes(file).decodeToString()) else emptyList()
 
-    fun save(items: List<T>) {
-        Files.createDirectories(file.parent)
-        val tmp = file.resolveSibling(file.fileName.toString() + ".tmp")
-        Files.write(tmp, CrossposterJson.encodeToString(serializer, items).encodeToByteArray())
-        Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-    }
+    fun save(items: List<T>) = writeAtomically(file, CrossposterJson.encodeToString(serializer, items))
 }
 
 /** Kontenliste als JSON-Datei (Desktop und Android). */

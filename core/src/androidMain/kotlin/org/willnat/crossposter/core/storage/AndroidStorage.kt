@@ -66,4 +66,8 @@ object AndroidPlatform {
         AndroidCredentialStore(context),
         FileGroupRepository(context.filesDir.toPath().resolve("groups.json")),
     )
+
+    fun postArchive(context: Context): PostArchive = FilePostArchive(context.filesDir.toPath().resolve("archive"))
+
+    fun settings(context: Context): SettingsRepository = FileSettingsRepository(context.filesDir.toPath().resolve("settings.json"))
 }

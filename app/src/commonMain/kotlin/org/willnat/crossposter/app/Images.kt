@@ -56,6 +56,17 @@ object ImagePrep {
         )
     }
 
+    /** Bild aus dem Archiv: schon vorbereitet, also ohne erneutes (verlustbehaftetes) Kodieren. */
+    fun restore(img: ImageAttachment) = DraftImage(
+        id = nextId++,
+        bytes = img.bytes,
+        mimeType = img.mimeType,
+        width = img.width,
+        height = img.height,
+        preview = runCatching { decodePreview(img.bytes) }.getOrNull(),
+        altText = img.altText,
+    )
+
     private fun shrink(src: ByteArray, orientation: Int): ByteArray {
         var side = MAX_SIDE
         while (side >= 512) {

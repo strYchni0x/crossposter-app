@@ -8,13 +8,15 @@ import org.willnat.crossposter.core.storage.DesktopPlatform
 
 fun main() {
     val manager = DesktopPlatform.accountManager()
+    val archive = DesktopPlatform.postArchive()
+    val settings = DesktopPlatform.settings()
     application {
         Window(
             onCloseRequest = ::exitApplication,
             title = "Crossposter",
             state = rememberWindowState(width = 560.dp, height = 760.dp),
         ) {
-            App(manager, pickImages = { max -> pickImagesDesktop(window, max) })
+            App(manager, archive, settings, pickImages = { max -> pickImagesDesktop(window, max) })
         }
     }
 }
