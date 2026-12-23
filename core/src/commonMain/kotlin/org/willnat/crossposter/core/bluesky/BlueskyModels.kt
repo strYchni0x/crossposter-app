@@ -39,8 +39,16 @@ data class PostRecord(
     val facets: List<Facet>? = null,
     val langs: List<String>? = null,
     val embed: ImagesEmbed? = null,
+    val reply: ReplyRef? = null,
     @SerialName("\$type") val type: String = "app.bsky.feed.post",
 )
+
+/** Antwort im Thread: Wurzel und direkter Vorgaenger, je als AT-URI und CID. */
+@Serializable
+data class ReplyRef(val root: StrongRef, val parent: StrongRef)
+
+@Serializable
+data class StrongRef(val uri: String, val cid: String)
 
 @Serializable
 data class ImagesEmbed(

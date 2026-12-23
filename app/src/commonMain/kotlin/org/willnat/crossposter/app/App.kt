@@ -60,7 +60,7 @@ fun AppContent(
     // Lebt laenger als ein einzelner Reiter: ein Tabwechsel darf laufendes Posten nicht abbrechen.
     val scope = rememberCoroutineScope()
     // Zaehlen leicht verzoegert, damit nicht jeder Tastendruck rechnet.
-    LaunchedEffect(state.text, state.accounts, state.images) {
+    LaunchedEffect(state.text, state.accounts, state.images, state.settings) {
         delay(120)
         state.updateChecks()
     }

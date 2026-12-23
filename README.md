@@ -36,6 +36,15 @@ beliebig viele Konten enthalten. Im Tab „Verfassen“ stehen die Gruppen oben:
 ein zweiter wieder ab. Sind Gruppen angelegt, startet die App ohne Vorauswahl. Gespeichert in `groups.json`
 neben `accounts.json`.
 
+### Threads
+
+Passt ein Text bei einem Konto nicht in einen Beitrag, postet die App ihn als Thread (abschaltbar unter
+„Optionen“). Geteilt wird je Netzwerk nach dessen Zählregeln, bevorzugt an Absätzen, dann an Satzenden, sonst an
+Leerzeichen; Links, Erwähnungen und Hashtags bleiben ganz. Jeder Teil endet mit „1/3“, „2/3“ …, Bilder hängen am
+ersten Teil, höchstens 20 Teile. Bluesky: `reply` mit `root` und `parent`, Mastodon: `in_reply_to_id`. Bricht ein
+Teil ab, bleiben die Teile davor online und die Meldung nennt, ab welchem Teil es fehlte. Vorschau im Verfassen-Tab;
+CLI: `--thread`.
+
 ### Archiv
 
 Der Tab „Archiv“ zeigt die zuletzt geposteten Beiträge mit Links und Fehlern je Konto. „Neu bearbeiten“ übernimmt

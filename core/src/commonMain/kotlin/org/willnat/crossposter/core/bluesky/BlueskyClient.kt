@@ -23,7 +23,9 @@ import org.willnat.crossposter.core.ImageAttachment
 import org.willnat.crossposter.core.LengthCheck
 import org.willnat.crossposter.core.Network
 import org.willnat.crossposter.core.Post
+import org.willnat.crossposter.core.PostRef
 import org.willnat.crossposter.core.PostTarget
+import org.willnat.crossposter.core.ReplyTo
 import org.willnat.crossposter.core.media.ImageInfo
 import org.willnat.crossposter.core.text.currentTimestampIso
 import org.willnat.crossposter.core.text.graphemeCount
@@ -63,7 +65,7 @@ class BlueskyClient(
         }
     }
 
-    override suspend fun post(post: Post): String {
+    override suspend fun publish(post: Post, replyTo: ReplyTo?): PostRef {
         val embed = if (post.images.isEmpty()) null else ImagesEmbed(post.images.map { img ->
             val size = img.width?.let { w -> img.height?.let { h -> AspectRatio(w, h) } }
                 ?: ImageInfo.size(img.bytes)?.let { AspectRatio(it.width, it.height) }
@@ -75,6 +77,7 @@ class BlueskyClient(
             facets = buildFacets(post.text, ::resolveHandle).ifEmpty { null },
             langs = post.language?.let { listOf(it) },
             embed = embed,
+            reply = replyTo?.let { ReplyRef(strongRef(it.root), strongRef(it.parent)) },
         )
         val (s, resp) = withSession { s ->
             http.post("$base/xrpc/com.atproto.repo.createRecord") {
@@ -85,8 +88,10 @@ class BlueskyClient(
         }
         if (!resp.status.isSuccess()) throw apiError(resp, "Beitrag fehlgeschlagen")
         val created = resp.body<CreateRecordResponse>()
-        return webUrl(s.handle, created.uri)
+        return PostRef(webUrl(s.handle, created.uri), created.uri, created.cid)
     }
+
+    private fun strongRef(ref: PostRef) = StrongRef(ref.id, ref.cid ?: error("Bluesky-Verweis ohne CID"))
 
     private suspend fun uploadBlob(img: ImageAttachment) = withSession { s ->
         http.post("$base/xrpc/com.atproto.repo.uploadBlob") {

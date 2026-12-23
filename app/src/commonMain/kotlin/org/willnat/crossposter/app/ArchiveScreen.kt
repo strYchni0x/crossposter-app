@@ -19,6 +19,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -113,9 +114,10 @@ private fun ArchiveCard(post: ArchivedPost, enabled: Boolean, onReuse: () -> Uni
             post.results.forEach { r ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        (if (r.url != null) "✓ " else "✗ ") + "${r.displayName} (${r.network.label})",
+                        (if (r.error == null) "✓ " else "✗ ") + "${r.displayName} (${r.network.label})" +
+                            (if (r.parts > 1) " · Thread, ${r.parts} Beiträge" else ""),
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (r.url != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                        color = if (r.error == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -142,7 +144,24 @@ fun OptionsScreen(state: AppState, scope: CoroutineScope) {
     val size = input.toIntOrNull()?.takeIf { it in 0..AppSettings.MAX_ARCHIVE_SIZE }
 
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Archiv", style = MaterialTheme.typography.titleMedium)
+        Text("Threads", style = MaterialTheme.typography.titleMedium)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Zu lange Texte als Thread posten", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Passt ein Text bei einem Konto nicht in einen Beitrag, wird er an Absätzen, Satzenden oder " +
+                        "Leerzeichen geteilt und als Kette von Antworten gepostet. Jeder Teil endet mit „1/3“, „2/3“ … " +
+                        "Bilder hängen am ersten Teil.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Switch(
+                checked = state.settings.splitThreads,
+                onCheckedChange = { on -> scope.launch { state.setSplitThreads(on) } },
+                enabled = !state.posting,
+            )
+        }
+        Text("Archiv", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
         Text(
             "So viele Beiträge werden samt Bildern auf diesem Gerät gespeichert. Kommt ein neuer dazu, fällt der älteste weg. 0 schaltet das Archiv ab.",
             style = MaterialTheme.typography.bodySmall,

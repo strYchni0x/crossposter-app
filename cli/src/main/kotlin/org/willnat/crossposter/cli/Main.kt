@@ -32,6 +32,7 @@ Optionen fuer check/post:
   --to <konto-id>     nur dieses Konto (mehrfach moeglich)
   --group <name>      alle Konten dieser Gruppe (mehrfach moeglich)
   --lang <code>       Sprache, z. B. de
+  --thread            zu lange Texte als nummerierten Thread posten
   --file <pfad>       Text aus UTF-8-Datei lesen
   -                   Text von der Standardeingabe lesen
   --yes               ohne Rueckfrage posten
@@ -152,23 +153,32 @@ class Cli(private val accounts: AccountManager) {
         require(targets.isNotEmpty()) { "Keine Konten eingerichtet." }
         val crossposter = Crossposter(targets)
 
+        val thread = opts.flag("thread")
         val checks = crossposter.checkLength(text)
+        var allOk = true
         checks.forEach { (account, check) ->
-            val mark = if (check.ok) "ok " else "ZU LANG"
-            println("$mark ${account.id.padEnd(40)} ${check.count}/${check.limit}")
+            val target = targets.first { it.account == account }
+            val parts = if (!check.ok && thread) runCatching { Crossposter.splitForThread(target, text).size }.getOrNull() else null
+            val mark = when {
+                check.ok -> "ok     "
+                parts != null -> "THREAD "
+                else -> "ZU LANG"
+            }
+            if (!check.ok && parts == null) allOk = false
+            println("$mark ${account.id.padEnd(40)} ${check.count}/${check.limit}" + (parts?.let { "  -> $it Beitraege" } ?: ""))
         }
-        if (dryRun) return if (checks.all { it.second.ok }) 0 else 1
+        if (dryRun) return if (allOk) 0 else 1
 
         if (!opts.flag("yes")) {
             val answer = readLine("An ${targets.size} Konto/Konten posten? [j/N] ")
             if (answer.lowercase() !in setOf("j", "ja", "y", "yes")) { println("Abgebrochen."); return 1 }
         }
 
-        val results = crossposter.post(Post(text, language = opts.value("lang")))
+        val results = crossposter.post(Post(text, language = opts.value("lang"), splitIntoThread = thread))
         results.forEach { r ->
             when (r) {
-                is PostResult.Success -> println("OK     ${r.account.id}  ${r.url}")
-                is PostResult.Failure -> println("FEHLER ${r.account.id}  ${r.message}")
+                is PostResult.Success -> println("OK     ${r.account.id}  ${r.url}" + (if (r.parts > 1) "  (Thread, ${r.parts} Beitraege)" else ""))
+                is PostResult.Failure -> println("FEHLER ${r.account.id}  ${r.message}" + (r.url?.let { "  $it" } ?: ""))
             }
         }
         return if (results.all { it is PostResult.Success }) 0 else 1
@@ -199,7 +209,7 @@ class Options private constructor(
     fun flag(name: String) = name in flags
 
     companion object {
-        private val FLAGS = setOf("yes", "token")
+        private val FLAGS = setOf("yes", "token", "thread")
 
         fun parse(args: List<String>): Options {
             val positional = mutableListOf<String>()

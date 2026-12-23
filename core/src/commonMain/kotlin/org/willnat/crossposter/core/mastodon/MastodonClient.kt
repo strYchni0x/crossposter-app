@@ -26,7 +26,9 @@ import org.willnat.crossposter.core.LengthCheck
 import org.willnat.crossposter.core.MastodonAccount
 import org.willnat.crossposter.core.Network
 import org.willnat.crossposter.core.Post
+import org.willnat.crossposter.core.PostRef
 import org.willnat.crossposter.core.PostTarget
+import org.willnat.crossposter.core.ReplyTo
 import org.willnat.crossposter.core.text.graphemeCount
 import kotlin.uuid.Uuid
 
@@ -86,17 +88,24 @@ class MastodonClient(
         }
     }
 
-    override suspend fun post(post: Post): String {
+    override suspend fun publish(post: Post, replyTo: ReplyTo?): PostRef {
         val mediaIds = post.images.mapIndexed { i, img -> uploadMedia(img, "bild${i + 1}") }
         val resp = http.post("$base/api/v1/statuses") {
             bearerAuth(accessToken)
             header("Idempotency-Key", Uuid.random().toString())
             contentType(ContentType.Application.Json)
-            setBody(StatusRequest(status = post.text, language = post.language, mediaIds = mediaIds.ifEmpty { null }))
+            setBody(
+                StatusRequest(
+                    status = post.text,
+                    language = post.language,
+                    mediaIds = mediaIds.ifEmpty { null },
+                    inReplyToId = replyTo?.parent?.id,
+                ),
+            )
         }
         if (!resp.status.isSuccess()) throw apiError(resp, "Beitrag fehlgeschlagen")
         val status = resp.body<StatusResponse>()
-        return status.url ?: status.uri
+        return PostRef(status.url ?: status.uri, status.id)
     }
 
     /** Laedt ein Bild hoch und wartet, bis der Server es verarbeitet hat. Liefert die Medien-ID. */

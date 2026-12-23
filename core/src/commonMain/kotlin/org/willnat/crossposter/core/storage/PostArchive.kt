@@ -13,6 +13,8 @@ import kotlin.time.Clock
 data class AppSettings(
     /** So viele Beitraege bleiben im Archiv; 0 schaltet es ab. */
     val archiveSize: Int = DEFAULT_ARCHIVE_SIZE,
+    /** Zu lange Texte automatisch als nummerierten Thread posten. */
+    val splitThreads: Boolean = true,
 ) {
     companion object {
         const val DEFAULT_ARCHIVE_SIZE = 50
@@ -47,6 +49,8 @@ data class ArchivedResult(
     val network: Network,
     val url: String? = null,
     val error: String? = null,
+    /** Anzahl der Beitraege, wenn als Thread gepostet. */
+    val parts: Int = 1,
 )
 
 @Serializable
@@ -116,8 +120,12 @@ internal fun archivedPost(post: Post, results: List<PostResult>): ArchivedPost {
                 accountId = r.account.id,
                 displayName = r.account.displayName,
                 network = r.account.network,
-                url = (r as? PostResult.Success)?.url,
+                url = when (r) {
+                    is PostResult.Success -> r.url
+                    is PostResult.Failure -> r.url
+                },
                 error = (r as? PostResult.Failure)?.message,
+                parts = (r as? PostResult.Success)?.parts ?: 1,
             )
         },
     )

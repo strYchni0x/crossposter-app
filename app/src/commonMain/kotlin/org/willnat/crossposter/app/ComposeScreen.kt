@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -28,6 +29,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +55,7 @@ fun ComposeScreen(
     onManageAccounts: () -> Unit,
 ) {
     val uri = LocalUriHandler.current
+    var preview by remember { mutableStateOf(false) }
 
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
@@ -93,7 +99,7 @@ fun ComposeScreen(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     state.groups.forEach { group ->
                         val members = state.accounts.filter { it.id in group.accountIds }
-                        val over = members.any { state.checks[it.id]?.ok == false }
+                        val over = members.any { !state.fitsOrThreads(it.id) }
                         FilterChip(
                             selected = state.isGroupSelected(group),
                             onClick = { state.toggleGroup(group) },
@@ -117,7 +123,8 @@ fun ComposeScreen(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 state.accounts.forEach { account ->
                     val check = state.checks[account.id]
-                    val over = check != null && !check.ok
+                    val thread = state.threads[account.id]
+                    val over = !state.fitsOrThreads(account.id)
                     FilterChip(
                         selected = account.id in state.selected,
                         onClick = { state.toggle(account.id) },
@@ -126,7 +133,11 @@ fun ComposeScreen(
                             Column(Modifier.padding(vertical = 4.dp)) {
                                 Text(account.displayName, style = MaterialTheme.typography.labelLarge)
                                 Text(
-                                    text = account.network.label + (check?.let { " · ${it.count}/${it.limit}" } ?: ""),
+                                    text = account.network.label + when {
+                                        thread != null -> " · Thread, ${thread.size} Beiträge"
+                                        check != null -> " · ${check.count}/${check.limit}"
+                                        else -> ""
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (over) MaterialTheme.colorScheme.error else Color.Unspecified,
                                     fontWeight = if (over) FontWeight.Bold else null,
@@ -136,13 +147,26 @@ fun ComposeScreen(
                     )
                 }
             }
-            val tooLong = state.accounts.filter { it.id in state.selected && state.checks[it.id]?.ok == false }
+            val threaded = state.accounts.filter { it.id in state.selected && state.threads[it.id] != null }
+            if (threaded.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Zu lang für einen Beitrag, wird als Thread gepostet: " +
+                            threaded.joinToString { "${it.network.label} ${state.threads.getValue(it.id).size}" } + " Beiträge.",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { preview = true }) { Text("Vorschau") }
+                }
+            }
+            val tooLong = state.accounts.filter { it.id in state.selected && !state.fitsOrThreads(it.id) }
             if (tooLong.isNotEmpty()) {
                 Text(
                     "Zu lang für " + tooLong.joinToString { a ->
                         val c = state.checks.getValue(a.id)
                         "${a.network.label} (${-c.remaining} Zeichen zu viel)"
-                    } + ". Kürzen oder Konto abwählen.",
+                    } + ". Kürzen, Konto abwählen" +
+                        (if (state.settings.splitThreads) "." else " oder unter Optionen Threads einschalten."),
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -182,17 +206,54 @@ fun ComposeScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(12.dp)) {
-                    Text((if (ok) "✓ " else "✗ ") + r.account.displayName, fontWeight = FontWeight.Bold)
-                    when (r) {
-                        is PostResult.Success -> TextButton(onClick = { uri.openUri(r.url) }) {
-                            Text(r.url, textDecoration = TextDecoration.Underline, style = MaterialTheme.typography.bodySmall)
+                    val parts = (r as? PostResult.Success)?.parts ?: 1
+                    Text(
+                        (if (ok) "✓ " else "✗ ") + r.account.displayName + (if (parts > 1) " · Thread mit $parts Beiträgen" else ""),
+                        fontWeight = FontWeight.Bold,
+                    )
+                    val link = when (r) {
+                        is PostResult.Success -> r.url
+                        is PostResult.Failure -> r.url
+                    }
+                    if (r is PostResult.Failure) SelectionContainer { Text(r.message, style = MaterialTheme.typography.bodySmall) }
+                    link?.let {
+                        TextButton(onClick = { uri.openUri(it) }) {
+                            Text(it, textDecoration = TextDecoration.Underline, style = MaterialTheme.typography.bodySmall)
                         }
-                        is PostResult.Failure -> SelectionContainer { Text(r.message, style = MaterialTheme.typography.bodySmall) }
                     }
                 }
             }
         }
     }
+
+    if (preview) ThreadPreview(state, onDismiss = { preview = false })
+}
+
+/** Zeigt die Thread-Teile; Konten mit gleicher Aufteilung stehen zusammen. */
+@Composable
+private fun ThreadPreview(state: AppState, onDismiss: () -> Unit) {
+    val byParts = state.accounts.filter { it.id in state.selected }
+        .mapNotNull { a -> state.threads[a.id]?.let { a to it } }
+        .groupBy({ it.second }, { it.first })
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Thread-Vorschau") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                byParts.forEach { (parts, accounts) ->
+                    Text(accounts.joinToString { it.displayName }, style = MaterialTheme.typography.labelLarge)
+                    parts.forEach { part ->
+                        Card(Modifier.fillMaxWidth()) {
+                            SelectionContainer {
+                                Text(part, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Schließen") } },
+    )
 }
 
 @Composable

@@ -50,6 +50,7 @@ internal data class StatusRequest(
     val visibility: String = "public",
     val language: String? = null,
     @SerialName("media_ids") val mediaIds: List<String>? = null,
+    @SerialName("in_reply_to_id") val inReplyToId: String? = null,
 )
 
 /** [url] ist null, solange der Server die Datei noch verarbeitet (Antwort 202). */

@@ -69,6 +69,7 @@ class ScreenshotTest {
         val text = "Neue Ratsdokumente aus Diepholz sind online: https://example.org/ratsinfo?q=haushalt #Diepholz " + "x".repeat(260)
         val state = AppState(manager, initialText = text, http = createHttpClient(engine))
 
+        runBlocking { state.setSplitThreads(false) } // hier der alte Fall: zu lang ohne Thread
         scene(state, "1-verfassen-zu-lang")
         assertEquals(false, state.checks.getValue("bluesky:alice.bsky.social").ok)
         assertTrue(state.checks.getValue("mastodon:alice@social.example").ok)
@@ -193,5 +194,30 @@ class ScreenshotTest {
         runBlocking { state.setArchiveSize(0); state.post() }
         assertTrue(state.results.single() is PostResult.Success)
         assertTrue(state.archive.isEmpty())
+    }
+
+    @Test
+    fun longTextBecomesThread() {
+        val manager = AccountManager(InMemoryAccountRepository(), InMemoryCredentialStore())
+        manager.add(BlueskyAccount("alice.bsky.social"), "pw")
+        manager.add(MastodonAccount("https://social.example", "alice"), "tok")
+        val absatz = "Heute im Rat: Der Haushalt für das kommende Jahr wurde beraten. Es gab viele Fragen zu den Investitionen in Schulen und Radwege. "
+        val text = absatz.repeat(3).trim() + "\n\nMehr dazu auf https://example.org/rat/haushalt #Diepholz"
+        val state = AppState(manager, initialText = text, http = createHttpClient(engine))
+
+        scene(state, "14-thread-verfassen")
+        assertEquals(2, state.threads.getValue("bluesky:alice.bsky.social").size)
+        assertTrue("mastodon:alice@social.example" !in state.threads)
+        assertTrue(state.canPost)
+
+        runBlocking { state.setSplitThreads(false); state.updateChecks() }
+        assertEquals(false, state.canPost)
+        runBlocking { state.setSplitThreads(true); state.updateChecks() }
+
+        scene(state, "15-thread-gepostet") { runBlocking { state.post() } }
+        val bsky = state.results.first { it.account.id == "bluesky:alice.bsky.social" }
+        assertIs<PostResult.Success>(bsky)
+        assertEquals(2, bsky.parts)
+        assertEquals(2, state.archive.single().results.first { it.accountId == "bluesky:alice.bsky.social" }.parts)
     }
 }

@@ -49,6 +49,8 @@ class AppState(
     var text by mutableStateOf(initialText)
     var language by mutableStateOf("de")
     var checks by mutableStateOf(emptyMap<String, LengthCheck>()); private set
+    /** Thread-Teile je Konto, wenn der Text dort zu lang ist und Threads eingeschaltet sind. */
+    var threads by mutableStateOf(emptyMap<String, List<String>>()); private set
     var images by mutableStateOf(emptyList<DraftImage>()); private set
     var preparingImages by mutableStateOf(false); private set
     /** Bildprobleme je Konto-ID (zu gross, zu viele, Alt-Text zu lang ...). */
@@ -64,7 +66,10 @@ class AppState(
 
     val canPost: Boolean
         get() = !posting && !preparingImages && (text.isNotBlank() || images.isNotEmpty()) && selected.isNotEmpty() &&
-            selected.all { (checks[it]?.ok ?: true) && imageProblems[it].isNullOrEmpty() }
+            selected.all { fitsOrThreads(it) && imageProblems[it].isNullOrEmpty() }
+
+    /** Passt der Text fuer dieses Konto, oder wird er dort als Thread gepostet? */
+    fun fitsOrThreads(id: String) = (checks[id]?.ok ?: true) || threads[id] != null
 
     val imageSlots: Int get() = ImagePrep.MAX_IMAGES - images.size
 
@@ -103,6 +108,12 @@ class AppState(
         settingsRepository.save(changed)
         settings = changed
         postArchive.trim(changed.archiveSize)
+    }
+
+    suspend fun setSplitThreads(on: Boolean) = changeArchive("Einstellung nicht gespeichert") {
+        val changed = settings.copy(splitThreads = on)
+        settingsRepository.save(changed)
+        settings = changed
     }
 
     suspend fun deleteArchived(post: ArchivedPost) = changeArchive("Löschen fehlgeschlagen") { postArchive.remove(post.id) }
@@ -211,7 +222,15 @@ class AppState(
                 async { id to runCatching { t.checkLength(current) }.getOrNull() }
             }.awaitAll()
         }.mapNotNull { (id, c) -> c?.let { id to it } }.toMap()
-        if (current == text) checks = result
+        val split = if (!settings.splitThreads) emptyMap() else coroutineScope {
+            result.filterValues { !it.ok }.keys.mapNotNull { id -> targets[id]?.let { id to it } }.map { (id, t) ->
+                async { id to runCatching { Crossposter.splitForThread(t, current) }.getOrNull() }
+            }.awaitAll()
+        }.mapNotNull { (id, p) -> p?.let { id to it } }.toMap()
+        if (current == text) {
+            checks = result
+            threads = split
+        }
     }
 
     suspend fun post() {
@@ -220,7 +239,12 @@ class AppState(
         results = emptyList()
         try {
             val chosen = accounts.filter { it.id in selected }.mapNotNull { targets[it.id] }
-            val post = Post(text.trim(), language = language.trim().ifEmpty { null }, images = images.map { it.toAttachment() })
+            val post = Post(
+                text.trim(),
+                language = language.trim().ifEmpty { null },
+                images = images.map { it.toAttachment() },
+                splitIntoThread = settings.splitThreads,
+            )
             val r = Crossposter(chosen).post(post)
             results = r
             if (r.all { it is PostResult.Success }) {
