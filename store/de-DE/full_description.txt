@@ -1,0 +1,36 @@
+Crossposter schickt deinen Beitrag gleichzeitig an mehrere Konten bei Bluesky und Mastodon. Praktisch, wenn du neben deinem eigenen Konto auch für einen Verein, eine Initiative oder ein Projekt schreibst.
+
+POSTEN
+• Beliebig viele Bluesky- und Mastodon-Konten
+• Gruppen: Konten zusammenfassen und mit einem Tipp auswählen
+• Zeichenzähler für jedes Konto nach den Regeln des Netzwerks
+• Links, Erwähnungen und Hashtags werden bei Bluesky anklickbar
+• Texte und Bilder aus anderen Apps über „Teilen“ übernehmen
+
+THREADS
+• Zu lange Texte teilt die App auf Wunsch automatisch auf, möglichst an Absätzen und Satzenden
+• Jeder Teil bekommt einen Hinweis wie 1/4
+• Vorschau vor dem Posten
+
+BILDER
+• Bis zu 4 Bilder pro Beitrag, je mit Alt-Text
+• Große Bilder werden passend verkleinert
+• Aus JPEG-Bildern werden Metadaten wie der Aufnahmeort entfernt
+
+ARCHIV
+• Zuletzt gepostete Beiträge mit Links
+• Beiträge als Entwurf übernehmen, ändern und neu posten
+• Anzahl einstellbar oder ganz abschaltbar
+
+DATENSCHUTZ
+• Kein eigener Server: Die App spricht direkt mit Bluesky und deiner Mastodon-Instanz
+• Zugangsdaten verschlüsselt auf deinem Gerät
+• Keine Werbung, kein Tracking, keine Käufe
+• Einzige Berechtigung: Internet
+
+GUT ZU WISSEN
+Du brauchst mindestens ein Konto bei Bluesky oder Mastodon. Bei Bluesky meldest du dich mit einem App-Passwort an, bei Mastodon gibst du die App im Browser frei. Crossposter ist nur zum Schreiben da und zeigt keine Timeline. Beiträge gehen sofort raus, eine Zeitplanung gibt es nicht. Die App ist auf Deutsch.
+
+Freie Software unter der GNU GPL, Version 3 oder später. Quellcode: https://github.com/strYchni0x/crossposter-app
+
+Crossposter ist ein unabhängiges Projekt und kein Angebot von Bluesky oder Mastodon.

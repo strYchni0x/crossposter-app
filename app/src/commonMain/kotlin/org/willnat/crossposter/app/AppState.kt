@@ -44,7 +44,8 @@ class AppState(
 
     var accounts by mutableStateOf(emptyList<Account>()); private set
     var groups by mutableStateOf(emptyList<AccountGroup>()); private set
-    private var loadedOnce = false
+    /** Kontenliste wurde mindestens einmal gelesen. */
+    var loadedOnce by mutableStateOf(false); private set
     var selected by mutableStateOf(emptySet<String>()); private set
     var text by mutableStateOf(initialText)
     var language by mutableStateOf("de")
@@ -59,6 +60,8 @@ class AppState(
     var results by mutableStateOf(emptyList<PostResult>()); private set
     var message by mutableStateOf<String?>(null)
     var settings by mutableStateOf(AppSettings()); private set
+    /** Erst nach dem Laden steht fest, ob den Nutzungsbedingungen schon zugestimmt wurde. */
+    var settingsLoaded by mutableStateOf(false); private set
     /** Zuletzt gepostete Beitraege, neueste zuerst. */
     var archive by mutableStateOf(emptyList<ArchivedPost>()); private set
 
@@ -100,6 +103,7 @@ class AppState(
 
     suspend fun loadArchive() {
         settings = withContext(Dispatchers.Default) { settingsRepository.load() }
+        settingsLoaded = true
         changeArchive("Archiv lässt sich nicht lesen") {}
     }
 
@@ -114,6 +118,13 @@ class AppState(
         val changed = settings.copy(splitThreads = on)
         settingsRepository.save(changed)
         settings = changed
+    }
+
+    /** Gilt auch dann fuer diese Sitzung, wenn das Speichern scheitert; sonst kaeme niemand weiter. */
+    suspend fun acceptTerms() {
+        val changed = settings.copy(acceptedTerms = TERMS_VERSION)
+        settings = changed
+        changeArchive("Einstellung nicht gespeichert") { settingsRepository.save(changed) }
     }
 
     suspend fun deleteArchived(post: ArchivedPost) = changeArchive("Löschen fehlgeschlagen") { postArchive.remove(post.id) }

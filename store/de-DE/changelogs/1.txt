@@ -1,0 +1,6 @@
+Erste Veröffentlichung:
+• Gleichzeitig an mehrere Bluesky- und Mastodon-Konten posten
+• Kontengruppen
+• Bis zu 4 Bilder mit Alt-Text
+• Lange Texte automatisch als Thread
+• Archiv zum Wiederverwenden

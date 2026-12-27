@@ -15,6 +15,8 @@ data class AppSettings(
     val archiveSize: Int = DEFAULT_ARCHIVE_SIZE,
     /** Zu lange Texte automatisch als nummerierten Thread posten. */
     val splitThreads: Boolean = true,
+    /** Zuletzt zugestimmte Fassung der Nutzungsbedingungen; 0 = noch keine. */
+    val acceptedTerms: Int = 0,
 ) {
     companion object {
         const val DEFAULT_ARCHIVE_SIZE = 50

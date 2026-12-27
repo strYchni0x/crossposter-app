@@ -192,6 +192,7 @@ fun OptionsScreen(state: AppState, scope: CoroutineScope) {
             color = if (size == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
         OutlinedButton(onClick = { confirmClear = true }, enabled = state.archive.isNotEmpty() && !state.posting) { Text("Archiv leeren") }
+        AboutSection()
     }
 
     confirmSize?.let { n ->

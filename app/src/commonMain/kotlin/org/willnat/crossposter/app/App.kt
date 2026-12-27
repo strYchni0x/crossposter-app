@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.willnat.crossposter.core.storage.AccountManager
 import org.willnat.crossposter.core.storage.PostArchive
 import org.willnat.crossposter.core.storage.SettingsRepository
@@ -44,7 +45,7 @@ fun App(
     val state = remember { AppState(manager, initialText, postArchive = archive, settingsRepository = settings) }
     DisposableEffect(state) { onDispose { state.close() } }
     LaunchedEffect(state) { state.addImages(initialImages()) }
-    AppContent(state, pickImages)
+    AppContent(state, pickImages, requireTerms = true)
 }
 
 /** Oberflaeche zu einem fremdverwalteten [state] (der Aufrufer schliesst ihn). */
@@ -54,6 +55,7 @@ fun AppContent(
     pickImages: (suspend (max: Int) -> List<PickedImage>)? = null,
     initialTab: AppTab = AppTab.COMPOSE,
     dark: Boolean = isSystemInDarkTheme(),
+    requireTerms: Boolean = false,
 ) {
     LaunchedEffect(state) { state.load() }
     LaunchedEffect(state) { state.loadArchive() }
@@ -75,11 +77,19 @@ fun AppContent(
 
     CrossposterTheme(dark) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            if (requireTerms && state.settings.acceptedTerms < TERMS_VERSION) {
+                // Vor dem Laden nichts zeigen, sonst blitzt der Hinweis bei jedem Start auf.
+                if (state.settingsLoaded) {
+                    Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+                        TermsScreen(onAccept = { scope.launch { state.acceptTerms() } })
+                    }
+                }
+                return@Surface
+            }
             var tab by remember { mutableStateOf(initialTab) }
-            LaunchedEffect(Unit) {
-                // Ohne Konten direkt zur Kontenverwaltung.
-                delay(300)
-                if (state.accounts.isEmpty()) tab = AppTab.ACCOUNTS
+            // Ohne Konten direkt zur Kontenverwaltung, aber erst wenn die Liste wirklich gelesen ist.
+            LaunchedEffect(state.loadedOnce) {
+                if (state.loadedOnce && state.accounts.isEmpty()) tab = AppTab.ACCOUNTS
             }
             Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {

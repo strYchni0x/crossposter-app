@@ -3,4 +3,7 @@ build/
 .kotlin/
 .idea/
 local.properties
+keystore.properties
+*.jks
+*.keystore
 *.iml

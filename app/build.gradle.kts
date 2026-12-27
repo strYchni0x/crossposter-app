@@ -1,11 +1,21 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.multiplatform)
     alias(libs.plugins.kotlin.compose)
+}
+
+// Versionsnummer steht nur in About.kt.
+val appVersion = Regex("APP_VERSION = \"([^\"]+)\"")
+    .find(file("src/commonMain/kotlin/org/willnat/crossposter/app/About.kt").readText())!!.groupValues[1]
+
+// Upload-Schluessel fuer Google Play; angelegt mit tools/upload-schluessel.ps1, nie im Repo.
+val keystoreProps = Properties().apply {
+    rootProject.file("keystore.properties").takeIf { it.exists() }?.reader()?.use { load(it) }
 }
 
 kotlin {
@@ -58,8 +68,25 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = appVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    signingConfigs {
+        if (keystoreProps.isNotEmpty()) create("upload") {
+            storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+            storePassword = keystoreProps.getProperty("storePassword")
+            keyAlias = keystoreProps.getProperty("keyAlias")
+            keyPassword = keystoreProps.getProperty("keyPassword")
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Ohne keystore.properties bleibt der Build unsigniert.
+            signingConfig = signingConfigs.findByName("upload")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -77,7 +104,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Deb)
             packageName = "Crossposter"
-            packageVersion = "1.0.0"
+            packageVersion = appVersion
             description = "Sofort-Posts an Bluesky und Mastodon"
             licenseFile.set(rootProject.file("LICENSE"))
             linux { iconFile.set(project.file("icons/icon.png")) }

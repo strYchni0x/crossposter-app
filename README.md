@@ -85,6 +85,9 @@ $env:JAVA_HOME="C:\Program Files\Android\Android Studio\jbr"
 .\gradlew.bat :app:packageMsi                   # Windows-Installer (Linux: packageDeb)
 ```
 
+Veröffentlichung bei Google Play: [store/PLAY-CONSOLE.md](store/PLAY-CONSOLE.md). Die Store-Screenshots rendert
+`PlayStoreScreenshots` nach `app/build/playstore`.
+
 Alle Icons entstehen aus `design/make_icons.py` (Pillow nötig).
 
 ## CLI
